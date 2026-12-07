@@ -25,7 +25,7 @@ init-db: ## Wait for the database, apply migrations, and seed the administrator
 	cd backend && uv run bash scripts/prestart.sh
 
 dev-backend: ## Start the local backend with hot reload
-	cd backend && uv run fastapi run --reload app/main.py
+	cd backend && uv run --env-file ../.env fastapi run --reload app/main.py
 
 dev-frontend: ## Start the local frontend with hot reload
 	bun run dev
