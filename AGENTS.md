@@ -1,51 +1,50 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+Read the workspace guide before editing files under that directory. The
+workspace guide takes precedence there. [Backend](backend/AGENTS.md) ·
+[Frontend](frontend/AGENTS.md)
 
-This repository is a full-stack FastAPI template with separate backend and frontend workspaces. Backend source lives in `backend/app`, with domains under `backend/app/modules`, shared infrastructure under `backend/app/core`, API aggregation in `backend/app/api`, Alembic migrations in `backend/app/alembic`, and tests in `backend/tests`. Frontend source lives in `frontend/src`, with routes in `frontend/src/routes`, UI in `frontend/src/components`, features in `frontend/src/features`, generated API client code in `frontend/src/client`, assets in `frontend/public`, and Playwright tests in `frontend/tests`. Read `backend/AGENTS.md` and `frontend/AGENTS.md` before changing those areas.
+Preserve compatibility between backend authentication endpoints and the
+frontend bearer-token flow unless the change explicitly redesigns it.
 
-Root-level guidance applies to the whole repository. Backend-specific rules in `backend/AGENTS.md` take precedence for files under `backend/`; frontend-specific rules in `frontend/AGENTS.md` take precedence for files under `frontend/`.
+## Development and Verification
 
-## Build, Test, and Development Commands
+Run Make targets from the repository root. Use `make install` to install
+dependencies and `make help` to list available targets. Create the root `.env`
+from `.env.example` for local configuration and keep secrets in untracked files.
 
-- `docker compose up -d`: start development services; the optional Playwright service runs only when explicitly selected or its `test` profile is enabled.
-- `make infra`: start PostgreSQL and Mailpit for host development and tests.
-- `make test-backend`: run backend tests with coverage against the configured PostgreSQL instance.
-- `make check`: run lint, frontend type checks, backend tests, and OpenAPI schema consistency checks without rewriting source files.
-- `make typecheck`: check frontend TypeScript without building.
-- `make format`: auto-format backend and frontend code.
-- `cd backend && sh scripts/lint.sh`: run `mypy`, `ty`, `ruff check`, and `ruff format --check` for backend application code.
-- `cd backend && sh scripts/test.sh`: run `pytest` with coverage reports.
-- `bun run dev`: start the frontend Vite dev server from the root workspace.
-- `bun run lint` / `bun run test`: run frontend Biome checks or Playwright tests.
-- `docker compose run --rm --build playwright`: run Playwright in its matching browser image against the development backend and Mailpit.
-- `make check-openapi`: verify `frontend/openapi.json` is in sync with the backend schema.
-- `make client`: export OpenAPI and regenerate `frontend/src/client` after backend API schema changes.
-- `make migration MSG="describe change"`: generate an Alembic revision on the host; review it, apply it with `make migrate` or `make migrate-docker`, and commit the verified migration.
+- Use `make infra` to start PostgreSQL and Mailpit for host development and
+  tests. Use `make init-db` to migrate the development database and seed its
+  administrator.
+- Use `docker compose up -d` for the development stack. The Playwright service
+  runs when explicitly selected or when the `test` profile is enabled.
+- Stop the corresponding Compose service before starting a host server on the
+  same port.
+- Use `make check` for lint, frontend type checks, backend tests, and OpenAPI
+  schema consistency. For focused checks, use `make lint`, `make typecheck`,
+  `make test-backend`, or `make check-openapi`. Use the workspace guides for
+  production builds and browser tests.
 
-Run Make targets from the repository root. Backend tests run on the host against
-a separate test database; the backend application image does not contain the
-test suite. Compose Watch synchronizes host files into containers only, so
-generate migration files on the host. Host servers and Docker services use the
-same development ports; stop the corresponding container before starting a host
-server.
+## Generated API Client
 
-## Coding Style & Naming Conventions
+`frontend/openapi.json` and `frontend/src/client/**` are Git-ignored generated
+artifacts. Keep them out of commits and update them through the generator.
+After installing dependencies, run `make client` from the repository root
+when either artifact is missing or the backend API contract changes. Do this
+before checks or builds that consume the schema or SDK. `make check-openapi`
+compares the local snapshot with the backend schema.
+[SDK generator configuration](frontend/openapi-ts.config.ts)
 
-Backend code uses Python 3.14+, strict typing, Ruff formatting, and async-first FastAPI patterns. Use `snake_case` for modules, functions, variables, and database table names; use `PascalCase` for Pydantic schemas and SQLAlchemy models. Keep Pydantic schemas separate from ORM models.
+## Database Migrations
 
-Frontend code uses TypeScript, React function components, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, Radix UI, and Biome. Use generated client types instead of duplicating API contracts.
+Generate revisions on the host with `make migration MSG="describe change"`.
+Compose Watch syncs files from the host to containers. Review the revision,
+apply it with `make migrate` or `make migrate-docker`, and commit the verified
+migration alongside the schema change.
 
-Do not hand-edit generated frontend files under `frontend/src/client/**` or `frontend/src/routeTree.gen.ts`. Update the backend schema or frontend route files, then regenerate the affected files with the documented generator.
+## Commits and Pull Requests
 
-## Testing Guidelines
-
-Backend tests use `pytest`, `pytest-asyncio`, and coverage. Name tests `test_*.py` and mirror the target area, such as `backend/tests/api/test_login.py`. Frontend tests use Playwright with `*.spec.ts` files in `frontend/tests`. Add or update tests for auth, routing, API contracts, migrations, and user-visible workflows.
-
-## Commit & Pull Request Guidelines
-
-Recent history uses conventional-style prefixes such as `chore:`, `docs:`, and `refactor:`. Keep commits focused and imperative, for example `docs: add contributor guide` or `chore(deps): update docker image version`. Pull requests should include a concise description, linked issue when applicable, test commands run, screenshots for UI changes, and notes for migrations or generated client updates.
-
-## Security & Configuration Tips
-
-Use `.env.example` as the template for local settings and do not commit secrets from `.env`. Keep authentication behavior compatible across backend and frontend unless the change explicitly redesigns it.
+Use focused, imperative commits with conventional prefixes such as `docs:` or
+`refactor:`. Include the linked issue when applicable, verification commands,
+screenshots for UI changes, and any migration or client regeneration notes in
+the pull request.

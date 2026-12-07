@@ -21,7 +21,7 @@ export function DataTableViewOptions<TData>({
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
           <Columns3 />
-          显示列
+          展示列
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

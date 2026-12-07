@@ -1,17 +1,10 @@
 import { flexRender, type Header } from "@tanstack/react-table"
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsUpDown,
-  EyeOff,
-  RotateCcw,
-} from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronsUpDown, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
@@ -23,7 +16,7 @@ export function DataTableColumnHeader<TData, TValue>({
   if (header.isPlaceholder) return null
   const column = header.column
   const content = flexRender(column.columnDef.header, header.getContext())
-  if (!column.getCanSort() && !column.getCanHide()) return content
+  if (!column.getCanSort()) return content
   const sorting = column.getIsSorted()
   const Icon =
     sorting === "asc"
@@ -45,33 +38,20 @@ export function DataTableColumnHeader<TData, TValue>({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {column.getCanSort() ? (
-          <>
-            <DropdownMenuItem onSelect={() => column.toggleSorting(false)}>
-              <ArrowUp />
-              升序
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => column.toggleSorting(true)}>
-              <ArrowDown />
-              降序
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => header.getContext().table.resetSorting()}
-            >
-              <RotateCcw />
-              恢复默认排序
-            </DropdownMenuItem>
-          </>
-        ) : null}
-        {column.getCanHide() ? (
-          <>
-            {column.getCanSort() ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem onSelect={() => column.toggleVisibility(false)}>
-              <EyeOff />
-              隐藏列
-            </DropdownMenuItem>
-          </>
-        ) : null}
+        <DropdownMenuItem onSelect={() => column.toggleSorting(false)}>
+          <ArrowUp />
+          升序
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => column.toggleSorting(true)}>
+          <ArrowDown />
+          降序
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => header.getContext().table.resetSorting()}
+        >
+          <RotateCcw />
+          恢复默认排序
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -160,18 +160,34 @@ test("columns can be hidden and restored without hiding row actions", async ({
     exact: true,
   })
   await header.getByRole("button").click()
-  await page.getByRole("menuitem", { name: "隐藏列", exact: true }).click()
-  await expect(header).toHaveCount(0)
-  await page.getByRole("button", { name: "显示列", exact: true }).click()
+  await expect(
+    page.getByRole("menuitem", { name: "升序", exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("menuitem", { name: "隐藏列", exact: true }),
+  ).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  const viewOptions = page.getByRole("button", { name: "展示列", exact: true })
+  const email = page.getByRole("menuitemcheckbox", {
+    name: "邮箱",
+    exact: true,
+  })
+  await viewOptions.click()
   await expect(
     page.getByRole("menuitemcheckbox", { name: "操作", exact: true }),
   ).toHaveCount(0)
-  await page
-    .getByRole("menuitemcheckbox", { name: "邮箱", exact: true })
-    .click()
+  await expect(email).toBeChecked()
+  await email.click()
+  await expect(email).not.toBeChecked()
+  await page.keyboard.press("Escape")
+  await expect(header).toHaveCount(0)
+
+  await viewOptions.click()
+  await email.click()
   await page.keyboard.press("Escape")
   await expect(header).toBeVisible()
-  await page.getByRole("button", { name: "显示列", exact: true }).click()
+  await viewOptions.click()
   for (const label of ["姓名", "用户名", "邮箱", "角色", "状态", "创建时间"]) {
     await page
       .getByRole("menuitemcheckbox", { name: label, exact: true })
@@ -182,7 +198,7 @@ test("columns can be hidden and restored without hiding row actions", async ({
   await expect(
     page.getByRole("button", { name: "打开用户操作" }).first(),
   ).toBeVisible()
-  await page.getByRole("button", { name: "显示列", exact: true }).click()
+  await viewOptions.click()
   await page.getByRole("menuitem", { name: "恢复默认列", exact: true }).click()
   await expect(page.getByRole("columnheader")).toHaveCount(7)
 })
