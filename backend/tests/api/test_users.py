@@ -233,13 +233,15 @@ async def test_delete_user_me(
         f"{settings.API_V1_STR}/login/access-token",
         data={"username": email, "password": password},
     )
-    response = await client.delete(
-        f"{settings.API_V1_STR}/users/me",
-        headers={"Authorization": f"Bearer {token_response.json()['access_token']}"},
-    )
+    headers = {"Authorization": f"Bearer {token_response.json()['access_token']}"}
+    response = await client.delete(f"{settings.API_V1_STR}/users/me", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"message": "User deleted successfully"}
     assert await users_service.get_by_id(db, user.id) is None
+
+    response = await client.get(f"{settings.API_V1_STR}/users/me", headers=headers)
+    assert response.status_code == 403
+    assert response.json()["code"] == "AUTH_INVALID_TOKEN"
 
 
 async def test_delete_user_me_forbidden_for_superuser(

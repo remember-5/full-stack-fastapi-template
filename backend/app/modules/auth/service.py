@@ -88,7 +88,7 @@ async def get_user_from_token(session: AsyncSession, token: str) -> User:
     except ValueError as exc:
         raise InvalidToken() from exc
 
-    user = await session.get(User, user_id)
+    user = await users_service.get_by_id(session, user_id)
     if user is None:
         raise InvalidToken()
     if not user.is_active:
