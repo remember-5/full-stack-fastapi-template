@@ -15,9 +15,11 @@ and TanStack Router naming conventions for route files.
   Router's `redirect` in `beforeLoad` for access checks.
   [Authentication guard](src/routes/_authenticated.tsx) ·
   [Admin guard](src/routes/_authenticated/admin.tsx)
-- Edit route files under `src/routes`, let the TanStack Router Vite plugin
-  regenerate `src/routeTree.gen.ts` when Vite runs, and commit the generated
-  route tree with the route changes. [Vite configuration](vite.config.ts)
+- Edit and commit route files under `src/routes`. The TanStack Router Vite
+  plugin regenerates the Git-ignored `src/routeTree.gen.ts` during development.
+  Type checks and production builds also generate it automatically. Run
+  `bun run generate-route-tree` from `frontend/` to regenerate it on demand.
+  [Vite configuration](vite.config.ts) · [Frontend scripts](package.json)
 
 ## API and Authentication
 
