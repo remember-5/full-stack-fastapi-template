@@ -1,7 +1,9 @@
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_password_hash
 from app.modules.users import service as users_service
+from app.modules.users.exceptions import UserEmailAlreadyExists
 from app.modules.users.models import User
 from app.modules.users.schemas import UserUpdate
 from tests.factories import UserCreateFactory
@@ -17,6 +19,17 @@ async def test_create_user(db: AsyncSession) -> None:
     assert user.username == user_in.username
     assert user.full_name == user_in.full_name
     assert user.hashed_password != user_in.password
+
+
+async def test_create_user_rolls_back_when_later_write_fails(db: AsyncSession) -> None:
+    user_in = UserCreateFactory()
+
+    with pytest.raises(UserEmailAlreadyExists):
+        async with db.begin():
+            await users_service.create_user(db, user_in)
+            await users_service.create_user(db, UserCreateFactory(email=user_in.email))
+
+    assert await users_service.get_by_email(db, user_in.email) is None
 
 
 async def test_create_user_sets_actor_audit_fields(db: AsyncSession) -> None:

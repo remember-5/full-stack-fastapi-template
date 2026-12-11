@@ -1,15 +1,18 @@
-from httpx import AsyncClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 
 from app.core.config import settings
+from app.main import app
 
 
-async def test_health_check(client: AsyncClient) -> None:
-    response = await client.get(f"{settings.API_V1_STR}/system/health-check")
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [("/health-check", True), ("/ping", {"message": "pong"})],
+)
+async def test_system_endpoint(path: str, expected: bool | dict[str, str]) -> None:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(f"{settings.API_V1_STR}/system{path}")
     assert response.status_code == 200
-    assert response.json() is True
-
-
-async def test_system_ping(client: AsyncClient) -> None:
-    response = await client.get(f"{settings.API_V1_STR}/system/ping")
-    assert response.status_code == 200
-    assert response.json() == {"message": "pong"}
+    assert response.json() == expected

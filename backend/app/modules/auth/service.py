@@ -3,12 +3,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
+from fastapi.concurrency import run_in_threadpool
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.config import settings
+from app.core.email import send_email
 from app.modules.auth.exceptions import (
     AuthInactiveUser,
     InvalidCredentials,
@@ -16,6 +18,7 @@ from app.modules.auth.exceptions import (
     InvalidToken,
 )
 from app.modules.auth.schemas import Token, TokenPayload
+from app.modules.auth.utils import generate_reset_password_email
 from app.modules.users import service as users_service
 from app.modules.users.models import User
 
@@ -96,13 +99,33 @@ async def get_user_from_token(session: AsyncSession, token: str) -> User:
     return user
 
 
+async def recover_password(session: AsyncSession, *, email: str) -> None:
+    user = await users_service.get_by_email(session, email)
+    if user is None:
+        return
+
+    token = create_password_reset_token(email=email)
+    email_data = generate_reset_password_email(
+        email_to=user.email,
+        email=email,
+        token=token,
+    )
+    await run_in_threadpool(
+        send_email,
+        email_to=user.email,
+        subject=email_data.subject,
+        html_content=email_data.html_content,
+    )
+
+
 async def reset_password(
     session: AsyncSession,
     *,
-    email: str | None,
+    token: str,
     new_password: str,
     actor_id: uuid.UUID | None = None,
 ) -> None:
+    email = verify_password_reset_token(token)
     if not email:
         raise InvalidPasswordResetToken()
     user = await users_service.get_by_email(session, email)

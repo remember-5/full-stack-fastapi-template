@@ -1,10 +1,9 @@
 import uuid
 
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.security import get_password_hash, verify_password
+from app.modules.users import repository
 from app.modules.users.exceptions import (
     IncorrectPassword,
     SamePassword,
@@ -24,17 +23,15 @@ DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZm
 
 
 async def get_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
-    return await session.get(User, user_id)
+    return await repository.get_by_id(session, user_id)
 
 
 async def get_by_email(session: AsyncSession, email: str) -> User | None:
-    result = await session.execute(select(User).where(User.email == email))
-    return result.scalar_one_or_none()
+    return await repository.get_by_email(session, email)
 
 
 async def get_by_username(session: AsyncSession, username: str) -> User | None:
-    result = await session.execute(select(User).where(User.username == username))
-    return result.scalar_one_or_none()
+    return await repository.get_by_username(session, username)
 
 
 async def list_users(
@@ -42,41 +39,7 @@ async def list_users(
     *,
     query: UserListParams,
 ) -> tuple[list[User], int]:
-    filters: list[ColumnElement[bool]] = []
-    if query.username and (username := query.username.strip()):
-        filters.append(User.username.icontains(username, autoescape=True))
-    if query.email and (email := query.email.strip()):
-        filters.append(User.email.icontains(email, autoescape=True))
-    if query.is_active is not None:
-        filters.append(User.is_active == query.is_active)
-    if query.is_superuser is not None:
-        filters.append(User.is_superuser == query.is_superuser)
-    if query.created_after is not None:
-        filters.append(User.created_at >= query.created_after)
-    if query.created_before is not None:
-        filters.append(User.created_at < query.created_before)
-
-    count_result = await session.execute(
-        select(func.count()).select_from(User).where(*filters)
-    )
-    count = count_result.scalar_one()
-    sort_column = {
-        "full_name": User.full_name,
-        "username": User.username,
-        "email": User.email,
-        "is_active": User.is_active,
-        "is_superuser": User.is_superuser,
-        "created_at": User.created_at,
-    }[query.sort_by]
-    order = sort_column.asc() if query.sort_order == "asc" else sort_column.desc()
-    result = await session.execute(
-        select(User)
-        .where(*filters)
-        .order_by(order.nulls_last(), User.id.asc())
-        .offset(query.skip)
-        .limit(query.limit)
-    )
-    return list(result.scalars().all()), count
+    return await repository.list_users(session, query=query)
 
 
 async def ensure_email_available(
@@ -117,9 +80,7 @@ async def create_user(
         created_by_id=actor_id,
         updated_by_id=actor_id,
     )
-    session.add(user)
-    await session.flush()
-    await session.refresh(user)
+    await repository.save_user(session, user, refresh=True)
     return user
 
 
@@ -155,9 +116,7 @@ async def update_user(
         if field != "email":
             setattr(user, field, value)
     user.updated_by_id = actor_id
-    session.add(user)
-    await session.flush()
-    await session.refresh(user)
+    await repository.save_user(session, user, refresh=True)
     return user
 
 
@@ -175,9 +134,7 @@ async def update_user_me(
     if "full_name" in data:
         user.full_name = data["full_name"]
     user.updated_by_id = actor_id
-    session.add(user)
-    await session.flush()
-    await session.refresh(user)
+    await repository.save_user(session, user, refresh=True)
     return user
 
 
@@ -194,10 +151,7 @@ async def change_password(
         raise IncorrectPassword()
     if current_password == new_password:
         raise SamePassword()
-    user.hashed_password = get_password_hash(new_password)
-    user.updated_by_id = actor_id
-    session.add(user)
-    await session.flush()
+    await set_password(session, user, new_password, actor_id=actor_id)
 
 
 async def set_password(
@@ -209,13 +163,11 @@ async def set_password(
 ) -> None:
     user.hashed_password = get_password_hash(password)
     user.updated_by_id = actor_id
-    session.add(user)
-    await session.flush()
+    await repository.save_user(session, user)
 
 
 async def delete_user(session: AsyncSession, user: User) -> None:
-    await session.delete(user)
-    await session.flush()
+    await repository.delete_user(session, user)
 
 
 async def authenticate(
@@ -235,8 +187,6 @@ async def authenticate(
 
     if updated_password_hash:
         user.hashed_password = updated_password_hash
-        session.add(user)
-        await session.flush()
-        await session.refresh(user)
+        await repository.save_user(session, user, refresh=True)
 
     return user
