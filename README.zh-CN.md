@@ -296,9 +296,9 @@ make migration MSG="describe change"
 
 ## 相关文档
 
-- 后端开发：[backend/README.md](./backend/README.md)
+- [后端开发](./backend/README.zh-CN.md)
 - 后端架构与 AI 助手规则：[backend/AGENTS.md](./backend/AGENTS.md)
-- 前端开发：[frontend/README.md](./frontend/README.md)
+- [前端开发](./frontend/README.zh-CN.md)
 - 许可证及原始版权声明：[LICENSE](./LICENSE)
 
 修改后端时，以 [backend/AGENTS.md](./backend/AGENTS.md) 中的架构规则为准。

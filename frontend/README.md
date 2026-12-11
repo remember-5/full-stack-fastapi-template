@@ -1,5 +1,7 @@
 # FastAPI Project - Frontend
 
+**English** | [简体中文](./README.zh-CN.md)
+
 The frontend is built with Vite, React, TypeScript, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, Radix UI, and Playwright.
 
 ## Requirements

@@ -1,5 +1,7 @@
 # FastAPI Project - Backend
 
+**English** | [简体中文](./README.zh-CN.md)
+
 This directory contains the FastAPI backend application, Alembic migrations, backend tests, and backend-specific helper scripts.
 
 For strict backend architecture rules, read [AGENTS.md](./AGENTS.md). This README is the developer-facing workflow and convention guide.
