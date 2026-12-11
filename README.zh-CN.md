@@ -114,6 +114,9 @@ make init-db
 make dev-backend
 ```
 
+`make infra` 只启动 PostgreSQL。日常开发无需发送邮件时，可在 `.env` 中设置
+`SMTP_HOST=`。调试邮件流程时，请参照[使用 Mailpit 测试本地邮件](#使用-mailpit-测试本地邮件)。
+
 在第二个终端中，从仓库根目录启动前端：
 
 ```bash
@@ -159,12 +162,13 @@ make test-backend
 `app_test_<UUID>` 临时库，运行结束后清理。可通过 `ARGS` 传递 pytest 参数，
 例如 `make test-backend ARGS="-x -k login"`。
 
-运行浏览器测试前，按需初始化开发库并启动开发后端。首次运行或升级 Playwright 后，
-安装匹配的 Chromium。
+运行浏览器测试前，按需初始化开发库并启动开发后端。密码找回测试需要启动 Mailpit，
+并检查[本地邮件配置](#使用-mailpit-测试本地邮件)。首次运行或升级 Playwright 后，安装匹配的 Chromium。
 
 ```bash
 make client
 make init-db
+docker compose up -d --wait mailpit
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
@@ -199,7 +203,7 @@ Playwright 服务属于 `test` profile，普通的 `docker compose up` 不会运
 
 ### 使用 Mailpit 测试本地邮件
 
-`make infra` 会启动 PostgreSQL 和 Mailpit。打开 `http://localhost:8025` 可以查看捕获的邮件。本机运行后端时，请在 `.env` 中配置 `SMTP_HOST=localhost`、`SMTP_PORT=1025`、`SMTP_TLS=False`、`SMTP_SSL=False`，并为浏览器测试配置 `MAILPIT_HOST=http://localhost:8025`。已有的 `.env` 不会自动更新。Docker 后端使用 `SMTP_HOST=mailpit`。
+从仓库根目录运行 `docker compose up -d --wait mailpit` 启动 Mailpit。打开 `http://localhost:8025` 可以查看捕获的邮件。本机运行后端时，请在 `.env` 中配置 `SMTP_HOST=localhost`、`SMTP_PORT=1025`、`SMTP_TLS=False`、`SMTP_SSL=False`，并为浏览器测试配置 `MAILPIT_HOST=http://localhost:8025`。已有的 `.env` 不会自动更新。Docker 后端使用 `SMTP_HOST=mailpit`。
 
 密码找回测试通过测试用户的唯一收件地址查询 Mailpit。Mailpit 用于本地开发和测试，部署环境应配置实际使用的 SMTP 服务。
 

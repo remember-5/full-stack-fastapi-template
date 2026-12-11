@@ -147,14 +147,17 @@ When you run the frontend, it will use that URL as the API base URL.
 ## End-to-End Testing With Playwright
 
 From the repository root, generate the SDK and start the development services.
-Run `make init-db` if the development database needs initialization. Install
-the matching Chromium browser once and after each Playwright upgrade.
+Run `make init-db` if the development database needs initialization. Start
+Mailpit and check the [local email settings](../README.md#local-email-with-mailpit)
+for the password recovery test. Install the matching Chromium browser once
+and after each Playwright upgrade.
 
 ```bash
 make install
 make client
 make infra
 make init-db
+docker compose up -d --wait mailpit
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
@@ -169,7 +172,7 @@ make test-ui
 
 Playwright starts or reuses Vite. Browser tests write to the development
 database through the backend selected by `VITE_API_URL`. Keep that backend
-and Mailpit running while the tests execute.
+running while the tests execute, and keep Mailpit running for password recovery.
 
 HTML reports are saved in `playwright-report/`. JUnit XML, failure
 screenshots, and traces are saved in `test-results/`. Run

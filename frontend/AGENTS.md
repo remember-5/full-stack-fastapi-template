@@ -68,7 +68,8 @@ and TanStack Router naming conventions for route files.
   `make test-frontend ARGS="admin.spec.ts user-table.spec.ts"`.
 - For host browser tests, configure the root `.env` with administrator
   credentials and Mailpit settings, initialize the development database, and
-  keep the backend and Mailpit running. Install matching Chromium binaries
+  keep the backend running. Start Mailpit for password recovery tests with
+  `docker compose up -d --wait mailpit`. Install matching Chromium binaries
   with `bunx playwright install chromium` from `frontend/`. Playwright
   starts or reuses Vite unless `PLAYWRIGHT_BASE_URL` points to a running
   frontend. [Playwright configuration](playwright.config.ts) ·

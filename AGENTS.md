@@ -13,9 +13,9 @@ Run Make targets from the repository root. Use `make install` to install
 dependencies and `make help` to list available targets. Create the root `.env`
 from `.env.example` for local configuration and keep secrets in untracked files.
 
-- Use `make infra` to start PostgreSQL and Mailpit for host development and
-  tests. Use `make init-db` to migrate the development database and seed its
-  administrator.
+- Use `make infra` to start PostgreSQL for host development and tests. Use
+  `make init-db` to migrate the development database and seed its administrator.
+- For local email testing, start Mailpit with `docker compose up -d --wait mailpit`.
 - Use `docker compose up -d` for the development stack. The Playwright service
   runs when explicitly selected or when the `test` profile is enabled.
 - Stop the corresponding Compose service before starting a host server on the

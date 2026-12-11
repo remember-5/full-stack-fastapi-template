@@ -115,13 +115,14 @@ VITE_API_URL=https://api.my-domain.example.com
 
 ## 使用 Playwright 运行端到端测试
 
-在仓库根目录生成 SDK 并启动开发服务。开发数据库需要初始化时，运行 `make init-db`。首次运行测试前，以及每次升级 Playwright 后，都要安装对应版本的 Chromium。
+在仓库根目录生成 SDK 并启动开发服务。开发数据库需要初始化时，运行 `make init-db`。密码找回测试需要启动 Mailpit，并检查[本地邮件配置](../README.zh-CN.md#使用-mailpit-测试本地邮件)。首次运行测试前，以及每次升级 Playwright 后，都要安装对应版本的 Chromium。
 
 ```bash
 make install
 make client
 make infra
 make init-db
+docker compose up -d --wait mailpit
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
@@ -134,7 +135,7 @@ make test-frontend ARGS="admin.spec.ts user-table.spec.ts"
 make test-ui
 ```
 
-Playwright 会启动或复用 Vite。浏览器测试通过 `VITE_API_URL` 指定的后端向开发数据库写入数据。测试期间保持该后端和 Mailpit 运行。
+Playwright 会启动或复用 Vite。浏览器测试通过 `VITE_API_URL` 指定的后端向开发数据库写入数据。测试期间保持该后端运行，密码找回测试还需要 Mailpit。
 
 HTML 报告保存在 `playwright-report/`。JUnit XML、失败截图和追踪记录保存在 `test-results/`。在 `frontend/` 下运行 `bunx playwright show-report` 可以查看 HTML 报告。
 

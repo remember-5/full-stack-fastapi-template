@@ -118,6 +118,10 @@ make init-db
 make dev-backend
 ```
 
+`make infra` starts only PostgreSQL. For host development without email, set
+`SMTP_HOST=` in `.env`. See [Local Email with Mailpit](#local-email-with-mailpit)
+when working on email flows.
+
 In a second terminal, run the frontend from the repository root:
 
 ```bash
@@ -175,12 +179,14 @@ them when the run ends. Pass pytest options through `ARGS`, for example
 `make test-backend ARGS="-x -k login"`.
 
 Initialize the development database if needed, then start the development
-backend for browser tests. Install Chromium once and after each Playwright
-upgrade.
+backend for browser tests. Start Mailpit for the password recovery test and
+check the [local email settings](#local-email-with-mailpit). Install Chromium
+once and after each Playwright upgrade.
 
 ```bash
 make client
 make init-db
+docker compose up -d --wait mailpit
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
@@ -218,8 +224,9 @@ use the configured development database. Reports are written to
 
 ### Local Email with Mailpit
 
-`make infra` starts PostgreSQL and Mailpit. Open `http://localhost:8025` to inspect
-captured emails. For a backend running on the host, configure `.env` with
+Run `docker compose up -d --wait mailpit` from the repository root to start
+Mailpit. Open `http://localhost:8025` to inspect captured emails. For a backend
+running on the host, configure `.env` with
 `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_TLS=False`, `SMTP_SSL=False`, and
 `MAILPIT_HOST=http://localhost:8025` for browser tests. Existing `.env` files are
 not automatically updated. The Docker backend uses `SMTP_HOST=mailpit`.

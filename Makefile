@@ -18,8 +18,8 @@ install: ## Install backend and frontend dependencies
 	cd backend && uv sync
 	bun install
 
-infra: ## Start PostgreSQL and Mailpit for local development
-	docker compose up -d --wait db mailpit
+infra: ## Start PostgreSQL for local development
+	docker compose up -d --wait db
 
 init-db: ## Wait for the database, apply migrations, and seed the administrator
 	cd backend && uv run bash scripts/prestart.sh
