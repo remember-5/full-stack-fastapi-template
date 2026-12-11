@@ -20,19 +20,20 @@ from `.env.example` for local configuration and keep secrets in untracked files.
   runs when explicitly selected or when the `test` profile is enabled.
 - Stop the corresponding Compose service before starting a host server on the
   same port.
-- Use `make check` for lint, frontend type checks, backend tests, and OpenAPI
-  schema consistency. For focused checks, use `make lint`, `make typecheck`,
-  `make test-backend`, or `make check-openapi`. Use the workspace guides for
-  production builds and browser tests.
+- Use `make check` to regenerate the API client before running lint, frontend
+  type checks, and backend tests. For focused checks, use `make lint`,
+  `make typecheck`, `make test-backend`, or `make check-openapi`. Use the
+  workspace guides for production builds and browser tests.
 
 ## Generated API Client
 
 `frontend/openapi.json` and `frontend/src/client/**` are Git-ignored generated
 artifacts. Keep them out of commits and update them through the generator.
-After installing dependencies, run `make client` from the repository root
-when either artifact is missing or the backend API contract changes. Do this
-before checks or builds that consume the schema or SDK. `make check-openapi`
-compares the local snapshot with the backend schema.
+After installing dependencies, run `make client` from the repository root on
+a fresh checkout or after pulling, switching branches, or editing code that
+changes the backend API contract. Generate the artifacts before starting the
+frontend or running a build or focused check that consumes the schema or SDK.
+`make check-openapi` compares the local snapshot with the backend schema.
 [SDK generator configuration](frontend/openapi-ts.config.ts)
 
 ## Database Migrations

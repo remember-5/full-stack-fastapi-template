@@ -42,11 +42,10 @@ logs: ## Follow Docker logs (optional SERVICE)
 ps: ## Show Docker service status
 	docker compose ps
 
-check: ## Run lint, frontend type checks, backend tests, and OpenAPI checks
+check: client ## Generate the API client, then run lint, frontend type checks, and backend tests
 	$(MAKE) lint
 	$(MAKE) typecheck
 	$(MAKE) test-backend
-	$(MAKE) check-openapi
 
 lint: ## Check backend and frontend code without modifying files
 	cd backend && bash scripts/lint.sh
@@ -72,7 +71,7 @@ client: ## Export OpenAPI and regenerate the frontend client
 	cd backend && uv run --locked python -m app.commands.export_openapi --write
 	bun run --filter frontend generate-client
 
-check-openapi: ## Check that the committed OpenAPI schema matches the backend
+check-openapi: ## Compare the local OpenAPI snapshot with the backend without rewriting it
 	cd backend && uv run --locked python -m app.commands.export_openapi --check
 
 watch: ## Start Docker Compose watch mode

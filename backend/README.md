@@ -163,8 +163,8 @@ Alembic for schema changes and commit generated revision files.
 
 ## Backend Tests
 
-Run backend tests on the host from the repository root, with dependencies
-installed and the configured PostgreSQL instance running:
+Run backend tests on the host from the repository root with dependencies
+installed and PostgreSQL running.
 
 ```bash
 make test-backend
@@ -172,10 +172,19 @@ make test-backend
 make test-backend ARGS="-x"
 ```
 
-The tests run with Pytest. Modify and add tests under `./backend/tests/`.
-Pytest uses `TEST_SQLALCHEMY_DATABASE_URI`, built from `POSTGRES_TEST_DB` or
-`{POSTGRES_DB}_test` by default. The test fixture refuses to reset a database
-whose name does not contain `test`.
+Tests that use the `db` fixture share a temporary `app_test_<UUID>` database
+within the pytest session. The fixture uses the configured PostgreSQL instance,
+applies Alembic migrations, and rolls back writes after each test. Unit tests run
+without PostgreSQL. Migration tests use their own empty database and run
+`alembic upgrade head` followed by `alembic check`.
+
+The fixtures verify the database name on the connections used to seed data and
+run each test. Before running migrations, the test helper checks the temporary
+database name on a separate connection and passes the same URL to Alembic.
+Each concurrent run gets its own database. At teardown, the helper opens a fresh
+maintenance connection to remove the database it created. If a run is forcibly
+killed, verify that its temporary database is abandoned before removing it
+manually.
 
 Backend tests use:
 

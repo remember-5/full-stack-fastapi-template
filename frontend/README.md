@@ -10,11 +10,12 @@ The frontend is built with Vite, React, TypeScript, TanStack Router, TanStack Qu
 
 ## Quick Start
 
-From `./frontend/`:
+Run these commands from the repository root.
 
 ```bash
-bun install
-bun run dev
+make install
+make client
+make dev-frontend
 ```
 
 Then open your browser at `http://localhost:5173/`.
@@ -25,8 +26,8 @@ frontend Docker image.
 
 ## Root Workspace Commands
 
-The repository root forwards common frontend commands to the `frontend`
-workspace:
+The repository root forwards development, lint, and browser test commands to
+the `frontend` workspace.
 
 ```bash
 bun run dev
@@ -95,43 +96,41 @@ tiebreaker, and places null names last. Date presets cover local calendar days
 boundaries to the API as an inclusive start and exclusive end. Generated client
 files must be refreshed with `make client` after API changes.
 
-Run the table and existing administration regression tests with:
+Run the table and administration regression tests from the repository root.
 
 ```bash
-bunx playwright test admin.spec.ts user-table.spec.ts
+make test-frontend ARGS="admin.spec.ts user-table.spec.ts"
 ```
 
 ## Generate Client
 
-Regenerate the frontend API client whenever backend OpenAPI schema changes are
-made.
+Keep `frontend/openapi.json` and `frontend/src/client/` as Git-ignored build
+artifacts. Regenerate them after installing dependencies in a fresh checkout
+or after pulling, switching branches, or editing code that changes the API.
 
-### Automatically
+### From the local backend
 
-- From the top-level project directory, run:
+Run the generator from the repository root.
 
 ```bash
 make client
 ```
 
-- Commit the generated changes.
-
 Use `make check-openapi` from the root to compare the backend schema with the
-snapshot without rewriting files. Use `make typecheck` to check frontend types,
-or `make check` for the combined repository checks.
+snapshot without rewriting files. Run `make typecheck` to check the generated
+SDK against the frontend, or `make check` to regenerate it and run the combined
+repository checks.
 
-### Manually
+### From a running API
 
-- Start the Docker Compose stack.
-- Download the OpenAPI JSON file from `http://localhost:8000/api/v1/openapi.json`.
-- Copy it to `frontend/openapi.json`.
-- From `./frontend/`, run:
+To generate a client for an API that is already running, download its OpenAPI
+schema (for example, `http://localhost:8000/api/v1/openapi.json`) and save it as
+`frontend/openapi.json`. With the frontend dependencies installed, run this
+command from `./frontend/`.
 
 ```bash
 bun run generate-client
 ```
-
-- Commit the generated changes.
 
 ## Using a Remote API
 
@@ -145,71 +144,49 @@ When you run the frontend, it will use that URL as the API base URL.
 
 ## End-to-End Testing With Playwright
 
-The frontend includes Playwright **1.62.1** end-to-end tests that run locally
-or in the matching Docker image.
-Configure the root `.env` using `.env.example`, including the Mailpit settings
-in the root README. Start the development services from the repository root:
+From the repository root, generate the SDK and start the development services.
+Run `make init-db` if the development database needs initialization. Install
+the matching Chromium browser once and after each Playwright upgrade.
 
 ```bash
 make install
+make client
 make infra
 make init-db
+(cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
 
-In another terminal, install the matching browser from `frontend/` once (and
-after each Playwright upgrade):
+Run Playwright from a second terminal.
 
 ```bash
-bunx playwright install chromium
+make test-frontend
+make test-frontend ARGS="admin.spec.ts user-table.spec.ts"
+make test-ui
 ```
 
-Playwright starts or reuses the local Vite server. The backend and Mailpit must
-remain running while tests execute.
+Playwright starts or reuses Vite. Browser tests write to the development
+database through the backend selected by `VITE_API_URL`. Keep that backend
+and Mailpit running while the tests execute.
 
-Run tests from `./frontend/`:
+HTML reports are saved in `playwright-report/`. JUnit XML, failure
+screenshots, and traces are saved in `test-results/`. Run
+`bunx playwright show-report` from `frontend/` to view the HTML report.
 
-```bash
-bunx playwright test
-```
-
-Run tests in UI mode:
-
-```bash
-bunx playwright test --ui
-```
-
-Or use root workspace scripts:
+For Docker tests, run these commands from the repository root with the
+development Compose services.
 
 ```bash
-bun run test
-bun run test:ui
-```
-
-HTML reports are saved in `playwright-report/`; JUnit results, failure
-screenshots, and traces are saved in `test-results/`. Open the report with:
-
-```bash
-bunx playwright show-report
-```
-
-To run tests in Docker instead, run these commands from the repository root:
-
-```bash
+make client
 docker compose up -d --build --wait backend mailpit
 docker compose run --rm --build playwright
-# Run a subset:
 docker compose run --rm playwright bunx playwright test reset-password.spec.ts
 ```
 
-The optional `playwright` service starts Vite inside the test container. It uses
-`http://backend:8000` for API requests and `http://mailpit:8025` for email queries.
-Reports are mounted into the same directories above. Ordinary `docker compose up`
-does not start this service. Stop a host backend before starting the Docker backend
-on the same port.
-
-For more information on writing and running Playwright tests, refer to the
-[Playwright documentation](https://playwright.dev/docs/intro).
+The test container starts Vite and uses the Compose backend at
+`http://backend:8000` and Mailpit at `http://mailpit:8025`. Docker tests use the
+configured development database. Reports go to `playwright-report/` and
+`test-results/` under `frontend/`.
 
 ## Removing The Frontend
 

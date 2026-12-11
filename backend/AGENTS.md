@@ -55,10 +55,10 @@ dependency manifest for supported versions. [pyproject.toml](pyproject.toml)
 ## Verification
 
 - Run `bash scripts/lint.sh` from `backend/` for mypy, ty, and Ruff checks.
-- Run `make test-backend` on the host with PostgreSQL available. The suite
-  uses a separate database and requires its name to contain `test` when
-  setting `POSTGRES_TEST_DB`. Reuse the async fixtures and session override
-  for API tests with `httpx.AsyncClient` and `ASGITransport`.
+- Run `make test-backend` on the host with PostgreSQL available. Use the `db`
+  fixture to opt into a migrated temporary database. Reuse the session override
+  for API tests with `httpx.AsyncClient` and `ASGITransport`. The suite includes
+  the Alembic check.
   [Test database](tests/utils/database.py) · [Test fixtures](tests/conftest.py)
 - Add focused `test_*.py` cases for changed services, dependencies, and API
   contracts. Cover migration changes in [tests/scripts](tests/scripts).

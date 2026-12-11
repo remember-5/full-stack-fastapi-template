@@ -69,9 +69,11 @@ Generate a secret with:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Start the local Docker Compose stack:
+Install dependencies and generate the API client before starting the local Docker Compose stack:
 
 ```bash
+make install
+make client
 docker compose watch
 ```
 
@@ -89,8 +91,7 @@ port 5173, then start Vite from the repository root:
 
 ```bash
 docker compose stop frontend
-bun install
-bun run dev
+make dev-frontend
 ```
 
 The frontend development server runs at `http://localhost:5173/`.
@@ -111,6 +112,7 @@ Docker backend or frontend containers first so ports 8000 and 5173 are available
 
 ```bash
 make install
+make client
 make infra
 make init-db
 make dev-backend
@@ -126,9 +128,10 @@ The local frontend talks to the API at `http://localhost:8000` by default. To po
 
 ## Generated Frontend API Client
 
-The frontend API client in `frontend/src/client` is generated from the backend OpenAPI schema. Do not edit generated client files by hand.
-
-Regenerate the client after changing backend routes, request/response schemas, or OpenAPI metadata:
+Git ignores `frontend/openapi.json` and `frontend/src/client/`. Keep both as local
+build artifacts so each branch regenerates them from its backend API contract.
+After installing dependencies in a fresh checkout, or after a pull, branch switch,
+or edit that affects the API contract, run the generator from the repository root:
 
 ```bash
 make client
@@ -153,87 +156,65 @@ never rewrites the snapshot. Both commands share
 Neither command needs a running API server or database. Set `APP_ENV_FILE` to an
 absolute dotenv path to explicitly select configuration for the command.
 
-Commit `frontend/openapi.json` and the regenerated files under `frontend/src/client`
-together with the backend API change. `make check-openapi` checks the schema only;
-it does not verify the generated TypeScript files.
-
-Use a clean, disposable checkout with dependencies installed to verify
-both the schema and generated client:
-
-```bash
-make client
-git diff --exit-code -- frontend/openapi.json frontend/src/client
-test -z "$(git status --porcelain -- frontend/openapi.json frontend/src/client)"
-```
-
-The status check also detects newly generated untracked files. Run this in a
-separate checkout because regeneration writes files. Run `make check` for
-lint, type checks, backend tests, and schema consistency.
+Run `make client` before starting the frontend, building it, or running focused
+frontend checks that consume the SDK. `make check` regenerates both artifacts
+before running lint, frontend type checks, and backend tests.
 
 ## Local Automated Tests
 
-Run tests locally against your development services. After configuring `.env`,
-install dependencies and start PostgreSQL and Mailpit:
+With dependencies installed, run these commands from the repository root:
 
 ```bash
-make install
 make infra
-make init-db
-```
-
-Run backend tests without starting the API server:
-
-```bash
 make test-backend
-# Run a subset:
-make test-backend ARGS="-x -k login"
 ```
 
-For browser tests, install the browser matching Playwright **1.62.1** once (and
-again after a Playwright upgrade), then start the local backend from the root:
+Unit tests run without PostgreSQL. Integration and migration tests use fresh
+`app_test_<UUID>` databases on the configured PostgreSQL instance and remove
+them when the run ends. Pass pytest options through `ARGS`, for example
+`make test-backend ARGS="-x -k login"`.
+
+Initialize the development database if needed, then start the development
+backend for browser tests. Install Chromium once and after each Playwright
+upgrade.
 
 ```bash
+make client
+make init-db
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
 
-In another terminal, run:
+Run Playwright from a second terminal.
 
 ```bash
 make test-frontend
-# Run only password recovery tests:
 make test-frontend ARGS="reset-password.spec.ts"
-# Or open the interactive test UI:
 make test-ui
 ```
 
-Playwright starts or reuses the local Vite server. Browser tests create and modify
-users in the configured development database. Backend tests use the separate test
-database described below.
-
-Backend coverage is saved to `backend/htmlcov/`. Browser reports are saved to
-`frontend/playwright-report/` and `frontend/test-results/`, including JUnit output,
-failure screenshots, and traces. Open the HTML report from `frontend/` with
-`bunx playwright show-report`.
+Playwright starts or reuses Vite and uses the configured development backend.
+Browser tests create and modify data in the development database. Browser
+reports are saved to `frontend/playwright-report/` and
+`frontend/test-results/`. Backend coverage is saved to `backend/htmlcov/`.
 
 ### Playwright in Docker
 
-To run browser tests in the Playwright **1.62.1** image, use the existing
-development Compose services from the repository root:
+Run browser tests in the Playwright **1.62.1** image with the development
+Compose services from the repository root.
 
 ```bash
+make client
 docker compose up -d --build --wait backend mailpit
 docker compose run --rm --build playwright
-# Run only password recovery tests:
 docker compose run --rm playwright bunx playwright test reset-password.spec.ts
 ```
 
-The `playwright` service has a `test` profile, so ordinary `docker compose up`
-does not run tests. Explicitly targeting it with `docker compose run` activates
-it. Playwright starts Vite inside its container and connects to
-`http://backend:8000` and `http://mailpit:8025`. Tests use the configured development
-database, and reports are written to the same host directories as local runs.
-Use either the host backend or the Docker backend to avoid port conflicts.
+The `test` profile keeps Playwright out of ordinary `docker compose up` runs.
+Playwright starts Vite in the test container and uses the Compose backend at
+`http://backend:8000` and Mailpit at `http://mailpit:8025`. Docker browser tests
+use the configured development database. Reports are written to
+`frontend/playwright-report/` and `frontend/test-results/`.
 
 ### Local Email with Mailpit
 
@@ -256,6 +237,7 @@ described above, then run:
 
 ```bash
 make install
+make client
 make infra
 make init-db
 make dev-backend
@@ -273,7 +255,7 @@ avoid binding the same ports twice.
 | `make build` / `make restart` | Build Docker images or restart services. |
 | `make shell` | Open Bash in the running backend container. |
 | `make lint` / `make format` | Check code or apply formatting and automatic fixes. |
-| `make check` | Run lint, frontend type checks, backend tests, and OpenAPI consistency checks. |
+| `make check` | Generate the API client, then run lint, frontend type checks, and backend tests. |
 | `make typecheck` | Check frontend TypeScript without building. |
 | `make test-backend` | Run backend tests with terminal and HTML coverage reports. |
 | `make test-frontend` / `make test-ui` | Run Playwright tests or open their UI. |
@@ -295,9 +277,9 @@ make test-frontend ARGS="--project=chromium"
 make migration MSG="add users index"
 ```
 
-Backend tests require the configured PostgreSQL instance. Playwright tests
-require the backend and Mailpit; Playwright starts or reuses the local Vite
-server. `make check` does not run Playwright tests or the frontend build.
+Integration and migration tests require PostgreSQL. Host Playwright requires
+the development backend and Mailpit, and starts or reuses Vite.
+`make check` does not run Playwright tests or the frontend build.
 Its steps run sequentially through the individual Make targets and stop on failure.
 Frontend type checks use the same configuration as the production build;
 Playwright test files are excluded.
@@ -305,7 +287,7 @@ Playwright test files are excluded.
 review its changes before committing.
 
 `make test-backend` runs `backend/scripts/test.sh` against the configured
-PostgreSQL instance using a separate test database.
+PostgreSQL instance using disposable test databases.
 
 The underlying commands remain available:
 

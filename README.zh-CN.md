@@ -69,9 +69,11 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-启动本地 Docker Compose 服务：
+安装依赖并生成 API 客户端后，启动本地 Docker Compose 服务。
 
 ```bash
+make install
+make client
 docker compose watch
 ```
 
@@ -87,8 +89,7 @@ docker compose watch
 
 ```bash
 docker compose stop frontend
-bun install
-bun run dev
+make dev-frontend
 ```
 
 前端开发服务器地址为 `http://localhost:5173/`。
@@ -107,6 +108,7 @@ bun run dev
 
 ```bash
 make install
+make client
 make infra
 make init-db
 make dev-backend
@@ -122,9 +124,7 @@ make dev-frontend
 
 ## 生成前端 API 客户端
 
-`frontend/src/client` 中的 API 客户端由后端 OpenAPI Schema 自动生成，请勿手动修改这些文件。
-
-修改后端路由、请求或响应模型、OpenAPI 元数据后，运行：
+Git 忽略 `frontend/openapi.json` 和 `frontend/src/client/`，各分支从自己的后端 API 契约生成这两份本地产物。首次检出并安装依赖后，或拉取、切换分支、编辑代码导致 API 契约变化后，从仓库根目录运行生成命令。
 
 ```bash
 make client
@@ -144,69 +144,58 @@ make check-openapi
 
 检查时比较 JSON 内容，忽略空白和对象键的顺序，不会改写快照。这两个命令共用 `backend/app/commands/export_openapi.py`，写入时通过原子替换更新文件。它们都不需要启动 API 服务或数据库。可以将 `APP_ENV_FILE` 设置为 dotenv 文件的绝对路径，显式指定使用的配置文件。
 
-修改后端 API 时，应一起提交 `frontend/openapi.json` 和重新生成的 `frontend/src/client` 文件。`make check-openapi` 只检查 Schema，不验证生成的 TypeScript 文件。
-
-如果需要同时验证 Schema 和生成的客户端，请在已安装依赖的干净临时检出目录中运行：
-
-```bash
-make client
-git diff --exit-code -- frontend/openapi.json frontend/src/client
-test -z "$(git status --porcelain -- frontend/openapi.json frontend/src/client)"
-```
-
-状态检查也会发现新生成但尚未跟踪的文件。由于生成命令会写入文件，请在独立检出目录中执行。`make check` 可以统一运行 lint、类型检查、后端测试和 Schema 一致性检查。
+启动或构建前端以及单独运行依赖 SDK 的检查前，请先运行 `make client`。`make check` 会先生成这两份产物，再运行 lint、前端类型检查和后端测试。
 
 ## 本地自动化测试
 
-测试使用本地开发服务。配置 `.env` 后，安装依赖并启动 PostgreSQL 和 Mailpit：
+安装依赖后，从仓库根目录运行。
 
 ```bash
-make install
 make infra
-make init-db
-```
-
-后端测试不需要启动 API 服务：
-
-```bash
 make test-backend
-# 只运行部分测试：
-make test-backend ARGS="-x -k login"
 ```
 
-运行浏览器测试前，首次使用或升级 Playwright 后，需要安装与 **Playwright 1.62.1** 匹配的浏览器。然后从仓库根目录启动本地后端：
+单元测试无需 PostgreSQL。集成测试和迁移检查在配置的 PostgreSQL 实例上分别创建
+`app_test_<UUID>` 临时库，运行结束后清理。可通过 `ARGS` 传递 pytest 参数，
+例如 `make test-backend ARGS="-x -k login"`。
+
+运行浏览器测试前，按需初始化开发库并启动开发后端。首次运行或升级 Playwright 后，
+安装匹配的 Chromium。
 
 ```bash
+make client
+make init-db
 (cd frontend && bunx playwright install chromium)
 make dev-backend
 ```
 
-在另一个终端中运行：
+在另一个终端中运行 Playwright。
 
 ```bash
 make test-frontend
-# 只运行密码找回测试：
 make test-frontend ARGS="reset-password.spec.ts"
-# 或打开交互式测试界面：
 make test-ui
 ```
 
-Playwright 会启动或复用本地 Vite 服务。浏览器测试会在配置的开发数据库中创建和修改用户；后端测试使用下文说明的独立测试数据库。
-
-后端覆盖率报告位于 `backend/htmlcov/`。浏览器测试报告位于 `frontend/playwright-report/` 和 `frontend/test-results/`，包含 JUnit 结果、失败截图和执行追踪。在 `frontend/` 目录运行 `bunx playwright show-report` 可以打开 HTML 报告。
+Playwright 会启动或复用本机 Vite，并访问已配置的开发后端。浏览器测试会在开发库中
+创建和修改数据。报告位于 `frontend/playwright-report/` 和
+`frontend/test-results/`。后端覆盖率报告位于 `backend/htmlcov/`。
 
 ### 在 Docker 中运行 Playwright
 
-如果需要使用 **Playwright 1.62.1** 镜像运行浏览器测试，可以在仓库根目录通过现有开发 Compose 服务执行：
+如需在 Playwright **1.62.1** 镜像中运行浏览器测试，从仓库根目录启动现有的 Compose 开发服务。
 
 ```bash
+make client
 docker compose up -d --build --wait backend mailpit
 docker compose run --rm --build playwright
-# 只运行密码找回测试：
 docker compose run --rm playwright bunx playwright test reset-password.spec.ts
 ```
 
-`playwright` 服务配置了 `test` profile，普通的 `docker compose up` 不会启动测试。使用 `docker compose run` 显式指定该服务时会启用它。Playwright 会在容器内启动 Vite，并访问 `http://backend:8000` 和 `http://mailpit:8025`。测试使用配置的开发数据库，报告写入与本机测试相同的宿主机目录。请在本机后端和 Docker 后端之间选择一种运行方式，避免端口冲突。
+Playwright 服务属于 `test` profile，普通的 `docker compose up` 不会运行它。
+测试容器内的 Vite 通过 `http://backend:8000` 访问 Compose 后端，并通过
+`http://mailpit:8025` 访问 Mailpit。Docker 浏览器测试使用配置的开发数据库，
+报告写入 `frontend/playwright-report/` 和 `frontend/test-results/`。
 
 ### 使用 Mailpit 测试本地邮件
 
@@ -222,6 +211,7 @@ docker compose run --rm playwright bunx playwright test reset-password.spec.ts
 
 ```bash
 make install
+make client
 make infra
 make init-db
 make dev-backend
@@ -237,7 +227,7 @@ make dev-backend
 | `make build` / `make restart` | 构建 Docker 镜像或重启服务。 |
 | `make shell` | 进入运行中的后端容器 Bash。 |
 | `make lint` / `make format` | 检查代码，或格式化并自动修复。 |
-| `make check` | 运行 lint、前端类型检查、后端测试和 OpenAPI 一致性检查。 |
+| `make check` | 生成 API 客户端，再运行 lint、前端类型检查和后端测试。 |
 | `make typecheck` | 检查前端 TypeScript 类型，不执行构建。 |
 | `make test-backend` | 运行后端测试，生成终端及 HTML 覆盖率报告。 |
 | `make test-frontend` / `make test-ui` | 运行 Playwright 测试或打开测试界面。 |
@@ -257,7 +247,7 @@ make test-frontend ARGS="--project=chromium"
 make migration MSG="add users index"
 ```
 
-后端测试需要配置好的 PostgreSQL 实例。Playwright 测试需要后端和 Mailpit，前端 Vite 服务由 Playwright 启动或复用。`make check` 不执行 Playwright 测试或前端构建；它依次调用各个 Make 目标，任一步骤失败后停止。前端类型检查使用与生产构建相同的配置，不包含 Playwright 测试文件。`make format` 会调用现有前端脚本中的 `--unsafe` 自动修复，提交前请审核变更。
+集成测试和迁移检查需要 PostgreSQL。本机 Playwright 测试需要开发后端和 Mailpit，并启动或复用 Vite。`make check` 依次调用各个 Make 目标，任一步骤失败后停止。Playwright 测试和前端构建有各自的入口。前端类型检查使用与生产构建相同的配置。`make format` 会调用现有前端脚本中的 `--unsafe` 自动修复，提交前请审核变更。
 
 `make test-backend` 会执行 `backend/scripts/test.sh`，连接配置好的 PostgreSQL 实例并使用独立测试数据库。
 

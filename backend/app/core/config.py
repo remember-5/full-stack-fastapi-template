@@ -55,12 +55,6 @@ class Settings(BaseSettings):
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str = ""
     POSTGRES_DB: str = ""
-    POSTGRES_TEST_DB: str | None = None
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def postgres_test_db(self) -> str:
-        return self.POSTGRES_TEST_DB or f"{self.POSTGRES_DB}_test"
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -72,18 +66,6 @@ class Settings(BaseSettings):
             host=self.POSTGRES_SERVER,
             port=self.POSTGRES_PORT,
             path=self.POSTGRES_DB,
-        )
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def TEST_SQLALCHEMY_DATABASE_URI(self) -> PostgresDsn:
-        return PostgresDsn.build(
-            scheme="postgresql+psycopg",
-            username=self.POSTGRES_USER,
-            password=self.POSTGRES_PASSWORD,
-            host=self.POSTGRES_SERVER,
-            port=self.POSTGRES_PORT,
-            path=self.postgres_test_db,
         )
 
     SMTP_TLS: bool = True

@@ -2,51 +2,66 @@ from collections.abc import AsyncGenerator
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.core.database import Base, get_session
+from app.core.database import get_session
 from app.main import app
 from app.modules.users import service as users_service
 from app.modules.users.schemas import UserCreate
-from tests.utils.database import TestSessionLocal, configure_test_database, test_engine
+from tests.utils.database import (
+    TemporaryDatabase,
+    migrate_test_database,
+    temporary_test_database,
+    verify_test_connection,
+)
 
-configure_test_database()
 
-
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def prepare_database() -> AsyncGenerator[None]:
-    async with test_engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
-        await connection.run_sync(Base.metadata.create_all)
-    async with TestSessionLocal() as session:
-        await users_service.create_user(
-            session,
-            UserCreate(
-                email=settings.FIRST_SUPERUSER,
-                username="admin",
-                full_name="admin",
-                password=settings.FIRST_SUPERUSER_PASSWORD,
-                is_superuser=True,
-            ),
-        )
-        await session.commit()
-    yield
-    async with test_engine.begin() as connection:
-        await connection.run_sync(Base.metadata.drop_all)
+@pytest_asyncio.fixture(scope="session")
+async def prepared_database() -> AsyncGenerator[TemporaryDatabase]:
+    with temporary_test_database() as database:
+        migrate_test_database(database)
+        engine = create_async_engine(database.url, poolclass=NullPool)
+        try:
+            async with AsyncSession(engine) as session, session.begin():
+                connection = await session.connection()
+                await connection.run_sync(verify_test_connection, database.name)
+                await users_service.create_user(
+                    session,
+                    UserCreate(
+                        email=settings.FIRST_SUPERUSER,
+                        username="admin",
+                        full_name="admin",
+                        password=settings.FIRST_SUPERUSER_PASSWORD,
+                        is_superuser=True,
+                    ),
+                )
+        finally:
+            await engine.dispose()
+        yield database
 
 
 @pytest_asyncio.fixture
-async def db() -> AsyncGenerator[AsyncSession]:
-    async with test_engine.connect() as connection:
-        transaction = await connection.begin()
-        async with AsyncSession(
-            bind=connection,
-            expire_on_commit=False,
-            join_transaction_mode="create_savepoint",
-        ) as session:
-            yield session
-        await transaction.rollback()
+async def db(prepared_database: TemporaryDatabase) -> AsyncGenerator[AsyncSession]:
+    engine = create_async_engine(prepared_database.url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            try:
+                await connection.run_sync(
+                    verify_test_connection, prepared_database.name
+                )
+                async with AsyncSession(
+                    bind=connection,
+                    expire_on_commit=False,
+                    join_transaction_mode="create_savepoint",
+                ) as session:
+                    yield session
+            finally:
+                await transaction.rollback()
+    finally:
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture
@@ -61,28 +76,15 @@ async def client(db: AsyncSession) -> AsyncGenerator[AsyncClient]:
 
     app.dependency_overrides[get_session] = override_get_session
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        yield client
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            yield client
+    finally:
+        app.dependency_overrides.pop(get_session, None)
 
 
 @pytest_asyncio.fixture
-async def superuser_token_headers(
-    client: AsyncClient, db: AsyncSession
-) -> dict[str, str]:
-    user = await users_service.get_by_email(db, str(settings.FIRST_SUPERUSER))
-    if not user:
-        await users_service.create_user(
-            db,
-            UserCreate(
-                email=settings.FIRST_SUPERUSER,
-                username="admin",
-                full_name="admin",
-                password=settings.FIRST_SUPERUSER_PASSWORD,
-                is_superuser=True,
-            ),
-        )
-        await db.commit()
+async def superuser_token_headers(client: AsyncClient) -> dict[str, str]:
     response = await client.post(
         f"{settings.API_V1_STR}/login/access-token",
         data={
