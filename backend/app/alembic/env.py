@@ -1,16 +1,23 @@
+from importlib import import_module
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app import modules
 from app.core.config import settings
 from app.core.database import Base
-from app.modules.users import models as users_models  # noqa: F401
 
 config = context.config
 
 assert config.config_file_name is not None
 fileConfig(config.config_file_name)
+
+# Register domain tables even when their routers aren't loaded by the API.
+for root in modules.__path__:
+    for model_file in sorted(Path(root).glob("*/models.py")):
+        import_module(f"app.modules.{model_file.parent.name}.models")
 
 target_metadata = Base.metadata
 

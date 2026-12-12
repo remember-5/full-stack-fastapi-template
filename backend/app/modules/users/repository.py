@@ -2,10 +2,16 @@
 
 import uuid
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.modules.users.exceptions import (
+    UserEmailAlreadyExists,
+    UserUsernameAlreadyExists,
+)
 from app.modules.users.models import User
 from app.modules.users.schemas import UserListParams
 
@@ -70,7 +76,17 @@ async def save_user(
     session: AsyncSession, user: User, *, refresh: bool = False
 ) -> None:
     session.add(user)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # Another transaction can claim the value after the service precheck.
+        if isinstance(exc.orig, UniqueViolation):
+            match exc.orig.diag.constraint_name:
+                case "users_email_idx":
+                    raise UserEmailAlreadyExists() from exc
+                case "users_username_idx":
+                    raise UserUsernameAlreadyExists() from exc
+        raise
     if refresh:
         await session.refresh(user)
 
