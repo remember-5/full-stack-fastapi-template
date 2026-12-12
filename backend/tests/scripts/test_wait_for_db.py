@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.commands import wait_for_db
+from app.core import database
 
 
 async def test_ensure_database_ready_successful_connection() -> None:
@@ -27,4 +28,4 @@ async def test_wait_for_db_command_uses_shared_engine() -> None:
     ) as readiness_mock:
         await wait_for_db.async_main()
 
-    readiness_mock.assert_awaited_once_with(wait_for_db.engine)
+    readiness_mock.assert_awaited_once_with(database.engine)

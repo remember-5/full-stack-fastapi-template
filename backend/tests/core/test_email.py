@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 from app.core import email
+from app.core.config import settings
 
 
 def test_render_password_reset_template() -> None:
@@ -25,14 +26,14 @@ def test_send_email_uses_configured_smtp_options() -> None:
     message = MagicMock()
 
     with (
-        patch.object(email.settings, "SMTP_HOST", "smtp.example.com"),
-        patch.object(email.settings, "SMTP_PORT", 2525),
-        patch.object(email.settings, "SMTP_TLS", True),
-        patch.object(email.settings, "SMTP_SSL", False),
-        patch.object(email.settings, "SMTP_USER", "user"),
-        patch.object(email.settings, "SMTP_PASSWORD", "password"),
-        patch.object(email.settings, "EMAILS_FROM_NAME", "Example"),
-        patch.object(email.settings, "EMAILS_FROM_EMAIL", "noreply@example.com"),
+        patch.object(settings, "SMTP_HOST", "smtp.example.com"),
+        patch.object(settings, "SMTP_PORT", 2525),
+        patch.object(settings, "SMTP_TLS", True),
+        patch.object(settings, "SMTP_SSL", False),
+        patch.object(settings, "SMTP_USER", "user"),
+        patch.object(settings, "SMTP_PASSWORD", "password"),
+        patch.object(settings, "EMAILS_FROM_NAME", "Example"),
+        patch.object(settings, "EMAILS_FROM_EMAIL", "noreply@example.com"),
         patch("app.core.email.Message", return_value=message) as message_cls,
     ):
         email.send_email(

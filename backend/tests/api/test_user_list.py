@@ -38,7 +38,7 @@ async def test_filtered_count_and_global_sort_before_pagination(
 ) -> None:
     for order in ("asc", "desc"):
         expected = listed_users if order == "asc" else listed_users[::-1]
-        seen = []
+        seen: list[str] = []
         for skip in (0, 5, 10):
             response = await client.get(
                 URL,

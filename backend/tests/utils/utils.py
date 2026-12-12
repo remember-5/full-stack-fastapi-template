@@ -8,7 +8,7 @@ def random_lower_string() -> str:
 
 
 def random_email() -> str:
-    return fake.unique.email()
+    return str(fake.unique.email())
 
 
 def random_username() -> str:

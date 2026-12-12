@@ -93,7 +93,7 @@ def test_command_loads_dotenv_fallback_and_respects_environment(tmp_path: Path) 
         str(output),
     ]
 
-    def run_export() -> dict[str, object]:
+    def export_title() -> str:
         result = subprocess.run(
             command,
             cwd=tmp_path,
@@ -103,31 +103,43 @@ def test_command_loads_dotenv_fallback_and_respects_environment(tmp_path: Path) 
             timeout=30,
         )
         assert result.returncode == 0, result.stderr
-        return json.loads(output.read_text())["info"]
+        title = json.loads(output.read_text())["info"]["title"]
+        assert isinstance(title, str)
+        return title
 
-    assert run_export()["title"]
+    assert export_title()
     (tmp_path / ".env").write_text(
         example.read_text() + '\nPROJECT_NAME="Dotenv project"\n'
     )
-    assert run_export()["title"] == "Dotenv project"
+    assert export_title() == "Dotenv project"
     environment["PROJECT_NAME"] = "Environment project"
-    assert run_export()["title"] == "Environment project"
+    assert export_title() == "Environment project"
 
     environment["APP_ENV_FILE"] = str(tmp_path / "custom.env")
     environment.pop("PROJECT_NAME")
     (tmp_path / "custom.env").write_text(
         example.read_text() + '\nPROJECT_NAME="Custom project"\n'
     )
-    assert run_export()["title"] == "Custom project"
+    assert export_title() == "Custom project"
 
     check_command = ["--check" if arg == "--write" else arg for arg in command]
     result = subprocess.run(
-        check_command, cwd=tmp_path, env=environment, capture_output=True, timeout=30
+        check_command,
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert result.returncode == 0
     output.write_text("{}")
     result = subprocess.run(
-        check_command, cwd=tmp_path, env=environment, capture_output=True, timeout=30
+        check_command,
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert result.returncode == 1
     assert output.read_text() == "{}"

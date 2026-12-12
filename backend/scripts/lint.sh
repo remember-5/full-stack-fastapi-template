@@ -3,7 +3,7 @@
 set -e
 set -x
 
-uv run mypy app
-uv run ty check app
-uv run ruff check app
-uv run ruff format app --check
+uv run mypy app tests
+uv run ty check app tests
+uv run ruff check app tests
+uv run ruff format app tests --check
