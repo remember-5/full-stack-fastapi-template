@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -12,6 +14,7 @@ class AppException(Exception):
     status_code = status.HTTP_400_BAD_REQUEST
     detail = "Application error"
     code = "APP_ERROR"
+    headers: Mapping[str, str] | None = None
 
     def __init__(
         self,
@@ -31,6 +34,7 @@ async def app_exception_handler(_request: Request, exc: Exception) -> JSONRespon
     return JSONResponse(
         status_code=exc.status_code,
         content=ErrorResponse(detail=exc.detail, code=exc.code).model_dump(),
+        headers=exc.headers,
     )
 
 

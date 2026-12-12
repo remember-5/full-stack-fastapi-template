@@ -1,11 +1,14 @@
 import re
+from datetime import timedelta
 from unittest.mock import patch
 
+import jwt
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import verify_password
+from app.core.security import ALGORITHM, create_access_token, verify_password
 from app.modules.users import service as users_service
 from app.modules.users.schemas import UserCreate
 from tests.utils.utils import random_email, random_lower_string, random_username
@@ -35,6 +38,56 @@ async def test_get_access_token_incorrect_password(client: AsyncClient) -> None:
     )
     assert response.status_code == 400
     assert response.json()["code"] == "AUTH_INVALID_CREDENTIALS"
+
+
+async def test_missing_access_token(client: AsyncClient) -> None:
+    response = await client.get(f"{settings.API_V1_STR}/users/me")
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("reason", ["malformed", "expired", "wrong_signature"])
+async def test_invalid_access_token(
+    client: AsyncClient, db: AsyncSession, reason: str
+) -> None:
+    user = await users_service.get_by_email(db, settings.FIRST_SUPERUSER)
+    assert user is not None
+    token = "malformed"
+    if reason == "expired":
+        token = create_access_token(user.id, timedelta(seconds=-1))
+    elif reason == "wrong_signature":
+        token = jwt.encode({"sub": str(user.id)}, "x" * 64, algorithm=ALGORITHM)
+
+    response = await client.get(
+        f"{settings.API_V1_STR}/users/me", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
+    assert response.json()["code"] == "AUTH_INVALID_TOKEN"
+
+
+async def test_disabled_account_rejects_existing_access_token(
+    client: AsyncClient, db: AsyncSession, normal_user_token_headers: dict[str, str]
+) -> None:
+    user = await users_service.get_by_email(db, settings.EMAIL_TEST_USER)
+    assert user is not None
+    user.is_active = False
+    await db.commit()
+
+    response = await client.get(
+        f"{settings.API_V1_STR}/users/me", headers=normal_user_token_headers
+    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "AUTH_INVALID_TOKEN"
+
+    login = await client.post(
+        f"{settings.API_V1_STR}/login/access-token",
+        data={"username": settings.EMAIL_TEST_USER, "password": "normalpassword"},
+    )
+    assert login.status_code == 400
+    assert login.json()["code"] == "AUTH_INACTIVE_USER"
 
 
 async def test_recovery_password_does_not_enumerate_users(client: AsyncClient) -> None:

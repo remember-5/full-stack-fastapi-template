@@ -4,8 +4,13 @@ Read the workspace guide before editing files under that directory. The
 workspace guide takes precedence there. [Backend](backend/AGENTS.md) ·
 [Frontend](frontend/AGENTS.md)
 
-Preserve compatibility between backend authentication endpoints and the
-frontend bearer-token flow unless the change explicitly redesigns it.
+## Authentication and Authorization
+
+- Return 401 with a Bearer challenge for missing or invalid access tokens.
+  The frontend clears the session and redirects to login with the return path.
+- Return 403 for insufficient permissions. Keep the user signed in and show
+  the permission error at the affected page or action.
+- Cover both outcomes in backend API and frontend browser tests.
 
 ## Development and Verification
 

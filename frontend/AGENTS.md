@@ -39,8 +39,11 @@ and TanStack Router naming conventions for route files.
   [Users table](src/features/users/users-table.tsx)
 - Preserve the bearer-token flow and the `access_token` localStorage key
   through the auth controller and `useAuth`. Keep API URL and token setup in
-  `src/main.tsx` and preserve its shared query and mutation handling for 401
-  and 403 responses, which clears the token and redirects to login.
+  `src/main.tsx`. On 401, clear the token and current user cache and redirect
+  to login with the return path. The protected route guard handles its own
+  redirect during initial loading. Use shared query and mutation handlers
+  for subsequent requests. On 403, preserve the session and show the error
+  on the page or at the action. Skip automatic retries for 401 and 403.
   [Auth controller](src/features/auth/auth-controller.ts) ·
   [Auth hook](src/hooks/useAuth.ts) · [App setup](src/main.tsx)
 

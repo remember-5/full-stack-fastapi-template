@@ -11,9 +11,10 @@ class InvalidCredentials(AppException):
 
 
 class InvalidToken(AppException):
-    status_code = status.HTTP_403_FORBIDDEN
+    status_code = status.HTTP_401_UNAUTHORIZED
     detail = "Could not validate credentials"
     code = AuthErrorCode.INVALID_TOKEN
+    headers = {"WWW-Authenticate": 'Bearer error="invalid_token"'}
 
 
 class InvalidPasswordResetToken(AppException):

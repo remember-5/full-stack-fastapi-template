@@ -6,6 +6,7 @@ import { usersQueryKeys } from "@/features/users/user-query-keys"
 import { UsersTable } from "@/features/users/users-table"
 import useAuth from "@/hooks/useAuth"
 import { unwrapData } from "@/lib/api-client"
+import { isForbiddenApiError } from "@/lib/api-error"
 import {
   type UpdateUserTableSearch,
   type UserTableSearch,
@@ -35,6 +36,7 @@ export function UsersPage({
     data: users,
     isFetching,
     isPending,
+    error,
     isError,
     isPlaceholderData,
     refetch,
@@ -82,7 +84,13 @@ export function UsersPage({
     <UsersTable
       data={tableData}
       loading={isPending || isFetching || isDebouncing}
-      error={isError ? "无法加载用户。" : undefined}
+      error={
+        isForbiddenApiError(error)
+          ? "您没有权限查看用户列表。"
+          : isError
+            ? "无法加载用户。"
+            : undefined
+      }
       onRetry={() => void refetch()}
       search={search}
       onSearchChange={onSearchChange}

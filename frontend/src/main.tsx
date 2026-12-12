@@ -16,29 +16,40 @@ import {
 } from "./features/auth/auth-controller"
 import "./index.css"
 import { configureApiClient } from "./lib/api-client"
-import { isUnauthorizedApiError } from "./lib/api-error"
+import { isForbiddenApiError, isUnauthorizedApiError } from "./lib/api-error"
 import { routeTree } from "./routeTree.gen"
 
 configureApiClient(import.meta.env.VITE_API_URL, authController.getToken)
 
-const handleApiError = (error: Error) => {
-  if (isUnauthorizedApiError(error)) {
-    authController.clearToken()
-    queryClient.removeQueries({ queryKey: currentUserQueryKey })
-    router.navigate({
-      to: "/login",
-      search: {
-        redirect: router.state.location.href,
-      },
-    })
+const handleSessionExpiry = (error: Error) => {
+  if (!isUnauthorizedApiError(error) || !authController.isAuthenticated()) {
+    return
   }
+
+  authController.clearToken()
+  queryClient.removeQueries({ queryKey: currentUserQueryKey })
+  void router.navigate({
+    to: "/login",
+    search: { redirect: router.state.location.href },
+  })
 }
+
 const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error) =>
+        !isUnauthorizedApiError(error) &&
+        !isForbiddenApiError(error) &&
+        failureCount < 3,
+    },
+  },
   queryCache: new QueryCache({
-    onError: handleApiError,
+    onError: (error, query) => {
+      if (!query.meta?.handlesAuthRedirect) handleSessionExpiry(error)
+    },
   }),
   mutationCache: new MutationCache({
-    onError: handleApiError,
+    onError: handleSessionExpiry,
   }),
 })
 

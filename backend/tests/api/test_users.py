@@ -146,6 +146,19 @@ async def test_create_user_forbidden_for_normal_user(
     assert response.json()["code"] == "USER_FORBIDDEN"
 
 
+async def test_read_other_user_forbidden_for_normal_user(
+    client: AsyncClient, db: AsyncSession, normal_user_token_headers: dict[str, str]
+) -> None:
+    other = await users_service.get_by_email(db, settings.FIRST_SUPERUSER)
+    assert other is not None
+    response = await client.get(
+        f"{settings.API_V1_STR}/users/{other.id}", headers=normal_user_token_headers
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "USER_FORBIDDEN"
+    assert "WWW-Authenticate" not in response.headers
+
+
 async def test_read_user_by_id_as_superuser(
     client: AsyncClient,
     superuser_token_headers: dict[str, str],
@@ -240,7 +253,8 @@ async def test_delete_user_me(
     assert await users_service.get_by_id(db, user.id) is None
 
     response = await client.get(f"{settings.API_V1_STR}/users/me", headers=headers)
-    assert response.status_code == 403
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
     assert response.json()["code"] == "AUTH_INVALID_TOKEN"
 
 

@@ -19,6 +19,12 @@ dependency manifest for supported versions. [pyproject.toml](pyproject.toml)
   [Auth service](app/modules/auth/service.py) ·
   [Auth dependencies](app/modules/auth/dependencies.py) ·
   [Users dependencies](app/modules/users/dependencies.py)
+- Use `OAuth2PasswordBearer` for missing credentials (401 with
+  `WWW-Authenticate: Bearer`). Raise `InvalidToken` for expired or invalid
+  access tokens, including deleted or disabled accounts (401 with
+  `WWW-Authenticate: Bearer error="invalid_token"`). Use 403 for permission
+  checks on authenticated users. Invalid login credentials and invalid
+  password reset tokens return 400. [Auth errors](app/modules/auth/exceptions.py)
 - Use small `Annotated` dependencies for reusable existence, ownership,
   and permission checks. Declare API response models and success status codes
   explicitly where applicable.

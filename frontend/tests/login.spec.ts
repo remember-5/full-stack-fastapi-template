@@ -131,4 +131,6 @@ test("Redirects to /login when token is wrong", async ({ page }) => {
   await page.goto("/admin")
   await page.waitForURL(/\/login/)
   expect(new URL(page.url()).searchParams.get("redirect")).toBe("/admin")
+  const token = await page.evaluate(() => localStorage.getItem("access_token"))
+  expect(token).toBeNull()
 })

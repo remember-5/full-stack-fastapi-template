@@ -18,6 +18,8 @@ function localizeApiMessage(message: string): string {
 }
 
 export function getApiErrorMessage(err: unknown): string {
+  if (isForbiddenApiError(err)) return "您没有权限执行此操作。"
+
   if (err instanceof AxiosError) {
     const detail = (err.response?.data as ApiErrorBody | undefined)?.detail
     if (Array.isArray(detail) && detail.length > 0) {
@@ -31,12 +33,18 @@ export function getApiErrorMessage(err: unknown): string {
 }
 
 export function handleApiError(this: (message: string) => void, err: unknown) {
+  if (isUnauthorizedApiError(err)) return
   this(getApiErrorMessage(err))
 }
 
+function getApiErrorStatus(error: unknown) {
+  return error instanceof AxiosError ? error.response?.status : undefined
+}
+
 export function isUnauthorizedApiError(error: unknown) {
-  return (
-    error instanceof AxiosError &&
-    [401, 403].includes(error.response?.status ?? 0)
-  )
+  return getApiErrorStatus(error) === 401
+}
+
+export function isForbiddenApiError(error: unknown) {
+  return getApiErrorStatus(error) === 403
 }

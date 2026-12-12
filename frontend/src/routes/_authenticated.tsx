@@ -28,7 +28,11 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     try {
-      await context.queryClient.ensureQueryData(currentUserQueryOptions())
+      await context.queryClient.ensureQueryData({
+        ...currentUserQueryOptions(),
+        retry: false,
+        meta: { handlesAuthRedirect: true },
+      })
     } catch (error) {
       if (isUnauthorizedApiError(error)) {
         context.auth.clearToken()

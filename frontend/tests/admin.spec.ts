@@ -227,6 +227,94 @@ test.describe("Admin user management", () => {
   })
 })
 
+test.describe("Authenticated API errors", () => {
+  const forbidden = {
+    status: 403,
+    json: { code: "USER_FORBIDDEN", detail: "Insufficient privileges" },
+  }
+  const unauthorized = { status: 401, json: { code: "AUTH_INVALID_TOKEN" } }
+
+  async function getToken(page: Page) {
+    return page.evaluate(() => localStorage.getItem("access_token"))
+  }
+
+  async function expectSessionPreserved(page: Page, token: string | null) {
+    expect(token).toBeTruthy()
+    await expect(page).toHaveURL("/admin")
+    expect(await getToken(page)).toBe(token)
+    await page.goto("/")
+    await expect(page.getByText("账号", { exact: true })).toBeVisible()
+  }
+
+  async function expectSessionExpired(page: Page) {
+    await page.waitForURL(/\/login/)
+    expect(new URL(page.url()).searchParams.get("redirect")).toBe("/admin")
+    expect(await getToken(page)).toBeNull()
+  }
+
+  async function submitNewUser(page: Page) {
+    const dialog = await openCreateUserDialog(page)
+    await fillCreateUserDialog(dialog, {
+      email: randomEmail(),
+      username: randomUsername(),
+      password: randomPassword(),
+    })
+    await dialog.getByRole("button", { name: "保存" }).click()
+    return dialog
+  }
+
+  test("403 during route loading preserves the session", async ({ page }) => {
+    await page.goto("/")
+    const token = await getToken(page)
+    await page.route("**/api/v1/users/me", (route) => route.fulfill(forbidden))
+    await page.goto("/admin")
+    await expect(page.getByText("您没有权限访问此页面。")).toBeVisible()
+    await page.unroute("**/api/v1/users/me")
+    await expectSessionPreserved(page, token)
+  })
+
+  test("403 loading the user list preserves the session", async ({ page }) => {
+    await page.goto("/")
+    const token = await getToken(page)
+    let requests = 0
+    await page.route("**/api/v1/users/?*", (route) => {
+      requests++
+      return route.fulfill(forbidden)
+    })
+    await page.goto("/admin")
+    await expect(page.getByRole("alert")).toContainText(
+      "您没有权限查看用户列表。",
+    )
+    expect(requests).toBe(1)
+    await expectSessionPreserved(page, token)
+  })
+
+  test("403 creating a user preserves the session", async ({ page }) => {
+    await page.goto("/admin")
+    const token = await getToken(page)
+    await page.route("**/api/v1/users/", (route) => route.fulfill(forbidden))
+    const dialog = await submitNewUser(page)
+    await expect(page.getByText("您没有权限执行此操作。")).toBeVisible()
+    await expect(dialog).toBeVisible()
+    await expectSessionPreserved(page, token)
+  })
+
+  test("401 loading the user list clears the session", async ({ page }) => {
+    await page.route("**/api/v1/users/?*", (route) =>
+      route.fulfill(unauthorized),
+    )
+    await page.goto("/admin")
+    await expectSessionExpired(page)
+  })
+
+  test("401 creating a user clears the session", async ({ page }) => {
+    await page.goto("/admin")
+    await page.route("**/api/v1/users/", (route) => route.fulfill(unauthorized))
+    await submitNewUser(page)
+    await expectSessionExpired(page)
+  })
+})
+
 test.describe("Admin page access control", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
