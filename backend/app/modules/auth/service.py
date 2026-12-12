@@ -1,26 +1,22 @@
 import uuid
-from datetime import UTC, datetime, timedelta
-from typing import Any
 
-import jwt
-from fastapi.concurrency import run_in_threadpool
-from jwt.exceptions import InvalidTokenError
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import security
 from app.core.config import settings
-from app.core.email import send_email
+from app.core.security import verify_password
+from app.modules.auth import tokens
 from app.modules.auth.exceptions import (
     AuthInactiveUser,
     InvalidCredentials,
     InvalidPasswordResetToken,
     InvalidToken,
 )
-from app.modules.auth.schemas import Token, TokenPayload
-from app.modules.auth.utils import generate_reset_password_email
+from app.modules.auth.schemas import Token
 from app.modules.users import service as users_service
 from app.modules.users.models import User
+
+# Verify a hash even when the email is unknown.
+DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZmYjE2NzZlZjY0ZWY3ZGRkY2U2OWFjNjk"
 
 
 async def authenticate_for_token(
@@ -29,91 +25,34 @@ async def authenticate_for_token(
     email: str,
     password: str,
 ) -> Token:
-    user = await users_service.authenticate(
-        session,
-        email=email,
-        password=password,
+    user = await users_service.get_by_email(session, email)
+    verified = await verify_password(
+        password, user.hashed_password if user is not None else DUMMY_HASH
     )
-    if not user:
+    if user is None or not verified:
         raise InvalidCredentials()
     if not user.is_active:
         raise AuthInactiveUser()
-
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    return Token(
-        access_token=security.create_access_token(
-            user.id,
-            expires_delta=access_token_expires,
-        )
-    )
-
-
-def create_password_reset_token(email: str) -> str:
-    now = datetime.now(UTC)
-    expires = now + timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)
-    return jwt.encode(
-        {"exp": expires.timestamp(), "nbf": now, "sub": email},
-        settings.SECRET_KEY,
-        algorithm=security.ALGORITHM,
-    )
-
-
-def verify_password_reset_token(token: str) -> str | None:
-    try:
-        decoded_token = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[security.ALGORITHM],
-        )
-        return str(decoded_token["sub"])
-    except InvalidTokenError:
-        return None
-
-
-def decode_token(token: str) -> TokenPayload:
-    try:
-        payload: dict[str, Any] = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[security.ALGORITHM],
-        )
-        return TokenPayload(**payload)
-    except (InvalidTokenError, ValidationError) as exc:
-        raise InvalidToken() from exc
+    return Token(access_token=tokens.create_access_token(user.id))
 
 
 async def get_user_from_token(session: AsyncSession, token: str) -> User:
-    token_data = decode_token(token)
-    if token_data.sub is None:
-        raise InvalidToken()
-    try:
-        user_id = uuid.UUID(token_data.sub)
-    except ValueError as exc:
-        raise InvalidToken() from exc
-
+    user_id = tokens.decode_access_token(token)
     user = await users_service.get_by_id(session, user_id)
     if user is None or not user.is_active:
         raise InvalidToken()
     return user
 
 
-async def recover_password(session: AsyncSession, *, email: str) -> None:
+async def prepare_password_recovery(
+    session: AsyncSession, *, email: str
+) -> tuple[str, str] | None:
+    if not settings.emails_enabled:
+        return None
     user = await users_service.get_by_email(session, email)
-    if user is None:
-        return
-
-    token = create_password_reset_token(email=email)
-    email_data = generate_reset_password_email(
-        email_to=user.email,
-        email=email,
-        token=token,
-    )
-    await run_in_threadpool(
-        send_email,
-        email_to=user.email,
-        subject=email_data.subject,
-        html_content=email_data.html_content,
-    )
+    if user is None or not user.is_active:
+        return None
+    return user.email, tokens.create_password_reset_token(user.email)
 
 
 async def reset_password(
@@ -123,9 +62,7 @@ async def reset_password(
     new_password: str,
     actor_id: uuid.UUID | None = None,
 ) -> None:
-    email = verify_password_reset_token(token)
-    if not email:
-        raise InvalidPasswordResetToken()
+    email = tokens.verify_password_reset_token(token)
     user = await users_service.get_by_email(session, email)
     if user is None:
         raise InvalidPasswordResetToken()

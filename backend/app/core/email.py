@@ -1,5 +1,4 @@
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +9,6 @@ from app.core.config import settings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class EmailData:
-    html_content: str
-    subject: str
 
 
 def render_email_template(*, template_name: str, context: dict[str, Any]) -> str:

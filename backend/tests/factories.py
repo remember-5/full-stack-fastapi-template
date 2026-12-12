@@ -1,13 +1,11 @@
-import factory
-
 from app.modules.users.schemas import UserCreate
+from tests.utils.utils import random_email, random_lower_string, random_username
 
 
-class UserCreateFactory(factory.Factory):
-    class Meta:
-        model = UserCreate
-
-    email = factory.Sequence(lambda n: f"user-{n}@example.com")
-    username = factory.Sequence(lambda n: f"user_{n}")
-    password = factory.Faker("password", length=32)
-    full_name = factory.Faker("name")
+def make_user_create(*, email: str | None = None) -> UserCreate:
+    return UserCreate(
+        email=random_email() if email is None else email,
+        username=random_username(),
+        password=random_lower_string(),
+        full_name="Test User",
+    )

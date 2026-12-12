@@ -1,19 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
-from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
-from app.core.config import settings
 from app.core.database import SessionDep
-from app.core.email import send_email
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.users import service
 from app.modules.users.dependencies import (
+    DeletableUserDep,
+    ManagedUserDep,
     SuperuserDep,
-    UserByIdDep,
     VisibleUserDep,
     get_current_active_superuser,
 )
+from app.modules.users.emails import send_new_account_email
 from app.modules.users.exceptions import SuperuserSelfDeletionForbidden
 from app.modules.users.models import User
 from app.modules.users.schemas import (
@@ -27,7 +26,6 @@ from app.modules.users.schemas import (
     UserUpdate,
     UserUpdateMe,
 )
-from app.modules.users.utils import generate_new_account_email
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -57,20 +55,11 @@ async def create_user(
     session: SessionDep,
     user_in: UserCreate,
     current_user: SuperuserDep,
+    background_tasks: BackgroundTasks,
 ) -> User:
     user = await service.create_user(session, user_in, actor_id=current_user.id)
-    if settings.emails_enabled and user_in.email:
-        email_data = generate_new_account_email(
-            email_to=str(user_in.email),
-            username=user_in.username,
-            password=user_in.password,
-        )
-        await run_in_threadpool(
-            send_email,
-            email_to=str(user_in.email),
-            subject=email_data.subject,
-            html_content=email_data.html_content,
-        )
+    if user.is_active:
+        background_tasks.add_task(send_new_account_email, user.email, user.username)
     return user
 
 
@@ -139,7 +128,7 @@ async def read_user_by_id(
 )
 async def update_user(
     session: SessionDep,
-    user: UserByIdDep,
+    user: ManagedUserDep,
     user_in: UserUpdate,
     current_user: SuperuserDep,
 ) -> User:
@@ -151,13 +140,7 @@ async def update_user(
     )
 
 
-@router.delete("/{user_id}")
-async def delete_user(
-    session: SessionDep,
-    current_user: SuperuserDep,
-    user: UserByIdDep,
-) -> UserMessage:
-    if user.id == current_user.id:
-        raise SuperuserSelfDeletionForbidden()
+@router.delete("/{user_id}", response_model=UserMessage)
+async def delete_user(session: SessionDep, user: DeletableUserDep) -> UserMessage:
     await service.delete_user(session, user)
     return UserMessage(message="User deleted successfully")

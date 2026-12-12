@@ -1,14 +1,16 @@
 import re
-from datetime import timedelta
-from unittest.mock import patch
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
 
 import jwt
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import ALGORITHM, create_access_token, verify_password
+from app.core.security import verify_password
+from app.main import app
+from app.modules.auth.tokens import ALGORITHM, create_access_token
 from app.modules.users import service as users_service
 from app.modules.users.schemas import UserCreate
 from tests.utils.utils import random_email, random_lower_string, random_username
@@ -49,7 +51,9 @@ async def test_missing_access_token(client: AsyncClient) -> None:
     assert response.json() == {"detail": "请先登录"}
 
 
-@pytest.mark.parametrize("reason", ["malformed", "expired", "wrong_signature"])
+@pytest.mark.parametrize(
+    "reason", ["malformed", "expired", "wrong_signature", "missing_exp", "invalid_sub"]
+)
 async def test_invalid_access_token(
     client: AsyncClient, db: AsyncSession, reason: str
 ) -> None:
@@ -59,7 +63,21 @@ async def test_invalid_access_token(
     if reason == "expired":
         token = create_access_token(user.id, timedelta(seconds=-1))
     elif reason == "wrong_signature":
-        token = jwt.encode({"sub": str(user.id)}, "x" * 64, algorithm=ALGORITHM)
+        token = jwt.encode(
+            {"sub": str(user.id), "exp": datetime.now(UTC) + timedelta(minutes=5)},
+            "x" * 64,
+            algorithm=ALGORITHM,
+        )
+    elif reason == "missing_exp":
+        token = jwt.encode(
+            {"sub": str(user.id)}, settings.SECRET_KEY, algorithm=ALGORITHM
+        )
+    elif reason == "invalid_sub":
+        token = jwt.encode(
+            {"sub": "not-a-uuid", "exp": datetime.now(UTC) + timedelta(minutes=5)},
+            settings.SECRET_KEY,
+            algorithm=ALGORITHM,
+        )
 
     response = await client.get(
         f"{settings.API_V1_STR}/users/me", headers={"Authorization": f"Bearer {token}"}
@@ -94,21 +112,52 @@ async def test_disabled_account_rejects_existing_access_token(
     assert login.json()["detail"] == "该账号已停用"
 
 
-async def test_recovery_password_does_not_enumerate_users(client: AsyncClient) -> None:
-    with patch("app.modules.auth.service.send_email") as send_email:
-        response = await client.post(
-            f"{settings.API_V1_STR}/password-recovery/missing@example.com",
-        )
+async def test_recovery_password_does_not_enumerate_users(
+    client: AsyncClient, smtp_message: MagicMock
+) -> None:
+    response = await client.post(
+        f"{settings.API_V1_STR}/password-recovery/missing@example.com",
+    )
 
-    send_email.assert_not_called()
+    smtp_message.assert_not_called()
     assert response.status_code == 200
     assert response.json() == {
         "message": "If that email is registered, we sent a password recovery link"
     }
 
 
+async def test_password_recovery_without_smtp_is_uniform(
+    client: AsyncClient, smtp_message: MagicMock
+) -> None:
+    url = f"{settings.API_V1_STR}/password-recovery"
+    with patch.object(settings, "SMTP_HOST", None):
+        missing = await client.post(f"{url}/missing@example.com")
+        existing = await client.post(f"{url}/{settings.FIRST_SUPERUSER}")
+
+    smtp_message.assert_not_called()
+    assert existing.status_code == missing.status_code == 200
+    assert existing.json() == missing.json()
+
+
+@pytest.mark.usefixtures("client")  # Install the test session override.
+async def test_recovery_delivery_failure_does_not_reveal_account(
+    smtp_message: MagicMock,
+) -> None:
+    smtp_message.return_value.send.side_effect = TimeoutError("SMTP timeout")
+    url = f"{settings.API_V1_STR}/password-recovery"
+    # Observe the HTTP response even if the background task raises after it is sent.
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        missing = await client.post(f"{url}/missing@example.com")
+        existing = await client.post(f"{url}/{settings.FIRST_SUPERUSER}")
+
+    smtp_message.return_value.send.assert_called_once()
+    assert existing.status_code == missing.status_code == 200
+    assert existing.json() == missing.json()
+
+
 async def test_reset_password_from_recovery_email(
-    client: AsyncClient, db: AsyncSession
+    client: AsyncClient, db: AsyncSession, smtp_message: MagicMock
 ) -> None:
     email = random_email()
     password = random_lower_string()
@@ -122,19 +171,19 @@ async def test_reset_password_from_recovery_email(
             full_name="Test User",
         ),
     )
-    with patch("app.modules.auth.service.send_email") as send_email:
-        recovery = await client.post(f"{settings.API_V1_STR}/password-recovery/{email}")
+    recovery = await client.post(f"{settings.API_V1_STR}/password-recovery/{email}")
 
     assert recovery.status_code == 200
     assert recovery.json() == {
         "message": "If that email is registered, we sent a password recovery link"
     }
-    send_email.assert_called_once()
-    email_args = send_email.call_args.kwargs
-    assert email_args["email_to"] == email
-    reset_link_prefix = re.escape(f"{settings.FRONTEND_HOST}/reset-password?token=")
+    smtp_message.return_value.send.assert_called_once()
+    assert smtp_message.return_value.send.call_args.kwargs["to"] == email
+    reset_link_prefix = re.escape(
+        f"{settings.FRONTEND_HOST.rstrip('/')}/reset-password?token="
+    )
     reset_link = re.search(
-        rf'href="{reset_link_prefix}([^"]+)"', email_args["html_content"]
+        rf'href="{reset_link_prefix}([^"]+)"', smtp_message.call_args.kwargs["html"]
     )
     assert reset_link is not None
     token = reset_link.group(1)
@@ -148,14 +197,32 @@ async def test_reset_password_from_recovery_email(
     assert response.json() == {"message": "Password updated successfully"}
 
     await db.refresh(user)
-    verified, _ = verify_password(new_password, user.hashed_password)
-    assert verified
+    assert await verify_password(new_password, user.hashed_password)
 
 
-async def test_reset_password_invalid_token(client: AsyncClient) -> None:
+@pytest.mark.parametrize("reason", ["malformed", "expired", "missing_sub"])
+async def test_reset_password_invalid_token(client: AsyncClient, reason: str) -> None:
+    token = "invalid"
+    now = datetime.now(UTC)
+    if reason == "expired":
+        token = jwt.encode(
+            {
+                "sub": str(settings.FIRST_SUPERUSER),
+                "nbf": now - timedelta(hours=2),
+                "exp": now - timedelta(hours=1),
+            },
+            settings.SECRET_KEY,
+            algorithm=ALGORITHM,
+        )
+    elif reason == "missing_sub":
+        token = jwt.encode(
+            {"nbf": now, "exp": now + timedelta(minutes=5)},
+            settings.SECRET_KEY,
+            algorithm=ALGORITHM,
+        )
     response = await client.post(
         f"{settings.API_V1_STR}/reset-password/",
-        json={"new_password": "changethis", "token": "invalid"},
+        json={"new_password": "changethis", "token": token},
     )
     assert response.status_code == 400
     assert response.json()["code"] == "AUTH_INVALID_TOKEN"

@@ -22,12 +22,6 @@ class UserUsernameAlreadyExists(AppException):
     code = UserErrorCode.USERNAME_EXISTS
 
 
-class UserInactive(AppException):
-    status_code = status.HTTP_400_BAD_REQUEST
-    detail = "该账号已停用"
-    code = UserErrorCode.INACTIVE
-
-
 class UserForbidden(AppException):
     status_code = status.HTTP_403_FORBIDDEN
     detail = "您没有权限执行此操作。"

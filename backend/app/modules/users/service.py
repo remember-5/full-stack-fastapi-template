@@ -19,8 +19,6 @@ from app.modules.users.schemas import (
     UserUpdateMe,
 )
 
-DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=4$MjQyZWE1MzBjYjJlZTI0Yw$YTU4NGM5ZTZmYjE2NzZlZjY0ZWY3ZGRkY2U2OWFjNjk"
-
 
 async def get_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await repository.get_by_id(session, user_id)
@@ -73,7 +71,7 @@ async def create_user(
     user = User(
         email=str(user_create.email),
         username=user_create.username,
-        hashed_password=get_password_hash(user_create.password),
+        hashed_password=await get_password_hash(user_create.password),
         is_active=user_create.is_active,
         is_superuser=user_create.is_superuser,
         full_name=user_create.full_name,
@@ -111,7 +109,7 @@ async def update_user(
         await ensure_email_available(session, email, exclude_user_id=user.id)
         user.email = str(email)
     if password := data.pop("password", None):
-        user.hashed_password = get_password_hash(password)
+        user.hashed_password = await get_password_hash(password)
     for field, value in data.items():
         if field != "email":
             setattr(user, field, value)
@@ -146,8 +144,7 @@ async def change_password(
     new_password: str,
     actor_id: uuid.UUID | None = None,
 ) -> None:
-    verified, _ = verify_password(current_password, user.hashed_password)
-    if not verified:
+    if not await verify_password(current_password, user.hashed_password):
         raise IncorrectPassword()
     if current_password == new_password:
         raise SamePassword()
@@ -161,32 +158,10 @@ async def set_password(
     *,
     actor_id: uuid.UUID | None = None,
 ) -> None:
-    user.hashed_password = get_password_hash(password)
+    user.hashed_password = await get_password_hash(password)
     user.updated_by_id = actor_id
     await repository.save_user(session, user)
 
 
 async def delete_user(session: AsyncSession, user: User) -> None:
     await repository.delete_user(session, user)
-
-
-async def authenticate(
-    session: AsyncSession,
-    *,
-    email: str,
-    password: str,
-) -> User | None:
-    user = await get_by_email(session, email)
-    if user is None:
-        verify_password(password, DUMMY_HASH)
-        return None
-
-    verified, updated_password_hash = verify_password(password, user.hashed_password)
-    if not verified:
-        return None
-
-    if updated_password_hash:
-        user.hashed_password = updated_password_hash
-        await repository.save_user(session, user, refresh=True)
-
-    return user

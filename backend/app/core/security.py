@@ -1,30 +1,20 @@
-from datetime import UTC, datetime, timedelta
-from typing import Any
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
-import jwt
 from pwdlib import PasswordHash
-from pwdlib.hashers.argon2 import Argon2Hasher
 
-from app.core.config import settings
-
-password_hash = PasswordHash((Argon2Hasher(),))
-
-
-ALGORITHM = "HS256"
+password_hash = PasswordHash.recommended()
+# Bound memory-intensive Argon2 work independently of other blocking I/O.
+_password_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="argon2")
 
 
-def create_access_token(subject: str | Any, expires_delta: timedelta) -> str:
-    expire = datetime.now(UTC) + expires_delta
-    to_encode = {"exp": expire, "sub": str(subject)}
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+async def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return await asyncio.get_running_loop().run_in_executor(
+        _password_workers, password_hash.verify, plain_password, hashed_password
+    )
 
 
-def verify_password(
-    plain_password: str, hashed_password: str
-) -> tuple[bool, str | None]:
-    return password_hash.verify_and_update(plain_password, hashed_password)
-
-
-def get_password_hash(password: str) -> str:
-    return password_hash.hash(password)
+async def get_password_hash(password: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(
+        _password_workers, password_hash.hash, password
+    )
