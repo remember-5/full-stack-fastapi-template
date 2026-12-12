@@ -12,13 +12,23 @@ export default defineConfig({
   outputDir: reportDirectory ? `${reportDirectory}/results` : "test-results",
   reporter: [
     ["list"],
-    ["html", {
-      outputFolder: reportDirectory ? `${reportDirectory}/html` : "playwright-report",
-      open: "never",
-    }],
-    ["junit", {
-      outputFile: reportDirectory ? `${reportDirectory}/junit.xml` : "test-results/junit.xml",
-    }],
+    [
+      "html",
+      {
+        outputFolder: reportDirectory
+          ? `${reportDirectory}/html`
+          : "playwright-report",
+        open: "never",
+      },
+    ],
+    [
+      "junit",
+      {
+        outputFile: reportDirectory
+          ? `${reportDirectory}/junit.xml`
+          : "test-results/junit.xml",
+      },
+    ],
   ],
   use: {
     baseURL: frontendBaseUrl,

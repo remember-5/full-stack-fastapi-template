@@ -1,7 +1,7 @@
 "use client"
 
 import { KeyRound, ShieldAlert, UserRound } from "lucide-react"
-import type { ComponentType, CSSProperties, ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { useState } from "react"
 import {
   Dialog,
@@ -30,37 +30,28 @@ import ChangePassword from "@/features/settings/change-password"
 import DeleteAccount from "@/features/settings/delete-account"
 import UserInformation from "@/features/settings/user-information"
 
-type SettingsSection = "my-profile" | "password" | "danger-zone"
-
-const settingsSections: Array<{
-  value: SettingsSection
-  title: string
-  description: string
-  icon: ComponentType<{ className?: string }>
-  component: ComponentType
-}> = [
+const settingsSections = [
   {
     value: "my-profile",
     title: "我的资料",
-    description: "管理你的个人资料。",
     icon: UserRound,
     component: UserInformation,
   },
   {
     value: "password",
     title: "密码",
-    description: "更新你的账号密码。",
     icon: KeyRound,
     component: ChangePassword,
   },
   {
     value: "danger-zone",
     title: "危险操作",
-    description: "管理不可逆的账号操作。",
     icon: ShieldAlert,
     component: DeleteAccount,
   },
-]
+] as const
+
+type SettingsSection = (typeof settingsSections)[number]["value"]
 
 function AccountSettingsDialogContent({
   activeSection,

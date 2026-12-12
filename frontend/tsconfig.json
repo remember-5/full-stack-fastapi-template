@@ -15,6 +15,7 @@
     "jsx": "react-jsx",
     /* Linting */
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
@@ -22,10 +23,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "scripts", "tests", "playwright.config.ts"],
-  "references": [
-    {
-      "path": "./tsconfig.node.json"
-    }
-  ]
+  "include": ["src", "scripts", "tests", "*.config.ts"]
 }

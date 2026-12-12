@@ -132,10 +132,10 @@ test("combined filters, empty state and reset use server totals", async ({
     page,
     cohort.users.filter((user) => !user.is_active),
   )
-  await page
-    .getByRole("textbox", { name: "搜索邮箱" })
-    .fill(cohort.users[1].email)
-  await expectUsernames(page, [cohort.users[1]])
+  const inactive = cohort.users.find((user) => !user.is_active)
+  if (!inactive) throw new Error("Expected an inactive test user")
+  await page.getByRole("textbox", { name: "搜索邮箱" }).fill(inactive.email)
+  await expectUsernames(page, [inactive])
   await expect(page.getByText("共 1 条", { exact: true })).toBeVisible()
   await page.getByRole("textbox", { name: "搜索邮箱" }).fill("no-such-email")
   await expect(
@@ -236,12 +236,13 @@ test("search debounce cancels pending inputs on reset and merges both search fie
   await page
     .getByRole("textbox", { name: "搜索用户名" })
     .pressSequentially(cohort.prefix, { delay: 10 })
-  await page
-    .getByRole("textbox", { name: "搜索邮箱" })
-    .fill(cohort.users[3].email)
-  await expectUsernames(page, [cohort.users[3]])
-  expect(requests).toHaveLength(1)
-  expect(requests[0].searchParams.get("email")).toBe(cohort.users[3].email)
+  const [user] = cohort.users
+  if (!user) throw new Error("Expected a test user")
+  await page.getByRole("textbox", { name: "搜索邮箱" }).fill(user.email)
+  await expectUsernames(page, [user])
+  expect(requests.map((url) => url.searchParams.get("email"))).toEqual([
+    user.email,
+  ])
   await page.getByRole("textbox", { name: "搜索用户名" }).fill("pending_reset")
   await page.getByRole("button", { name: "重置", exact: true }).click()
   await expect(page.locator("[aria-busy]")).toHaveAttribute(

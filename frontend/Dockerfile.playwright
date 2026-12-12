@@ -14,6 +14,6 @@ RUN bun install --frozen-lockfile
 
 COPY ./frontend /app/frontend
 
-RUN bun run generate-route-tree && bunx tsc --noEmit -p tsconfig.json
+RUN bun run typecheck
 
-CMD ["bunx", "playwright", "test"]
+CMD ["bun", "run", "test"]

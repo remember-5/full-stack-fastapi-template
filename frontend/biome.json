@@ -13,7 +13,7 @@
       "!**/test-results/**/*",
       "!**/playwright/.auth/**/*",
       "!**/playwright-report",
-      "!**/playwright.config.ts"
+      "!**/blob-report"
     ]
   },
   "linter": {
@@ -21,11 +21,11 @@
     "rules": {
       "preset": "recommended",
       "suspicious": {
-        "noExplicitAny": "off",
-        "noArrayIndexKey": "off"
+        "noExplicitAny": "error",
+        "noArrayIndexKey": "error"
       },
       "style": {
-        "noNonNullAssertion": "off",
+        "noNonNullAssertion": "error",
         "noParameterAssign": "error",
         "useSelfClosingElements": "error",
         "noUselessElse": "error"

@@ -47,8 +47,7 @@ function ThemeItems({ onSelect }: { onSelect: (theme: Theme) => void }) {
 export function SidebarAppearanceMenu() {
   const { setTheme, theme } = useTheme()
   const { isMobile } = useSidebar()
-  const currentTheme = themes.find((item) => item.value === theme) ?? themes[2]
-  const Icon = currentTheme.icon
+  const Icon = themes.find((item) => item.value === theme)?.icon ?? Monitor
 
   return (
     <SidebarMenuItem>
