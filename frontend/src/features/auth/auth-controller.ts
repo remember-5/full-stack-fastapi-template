@@ -1,50 +1,44 @@
-import { queryOptions } from "@tanstack/react-query"
-import { usersReadUserMe } from "@/client"
-import { unwrapData } from "@/lib/api-client"
+import type { QueryClient } from "@tanstack/react-query"
+import { resetApiRequests } from "@/lib/api-client"
+import { isSessionUnauthorized } from "@/lib/api-error"
 
 const ACCESS_TOKEN_KEY = "access_token"
 
-export type AuthController = {
-  getToken: () => string | null
-  setToken: (token: string) => void
-  clearToken: () => void
-  isAuthenticated: () => boolean
+export type AuthController = typeof authController
+
+function getToken() {
+  return localStorage.getItem(ACCESS_TOKEN_KEY)
 }
 
-export type AuthRedirectPath = "/" | "/admin"
-
-export const authQueryKeys = {
-  currentUser: ["currentUser"] as const,
+function clearSessionData(queryClient: QueryClient) {
+  resetApiRequests()
+  queryClient.clear()
 }
 
-export const currentUserQueryKey = authQueryKeys.currentUser
-
-export function currentUserQueryOptions() {
-  return queryOptions({
-    queryKey: currentUserQueryKey,
-    queryFn: async () => unwrapData(await usersReadUserMe()),
-  })
+function endSession(queryClient: QueryClient) {
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  clearSessionData(queryClient)
 }
 
-export const authController: AuthController = {
-  getToken: () => localStorage.getItem(ACCESS_TOKEN_KEY),
-  setToken: (token: string) => localStorage.setItem(ACCESS_TOKEN_KEY, token),
-  clearToken: () => localStorage.removeItem(ACCESS_TOKEN_KEY),
-  isAuthenticated: () => localStorage.getItem(ACCESS_TOKEN_KEY) !== null,
-}
-
-export function getSafeRedirectPath(
-  redirect: string | undefined,
-): AuthRedirectPath {
-  if (
-    !redirect?.startsWith("/") ||
-    redirect.startsWith("//") ||
-    /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(redirect)
-  ) {
-    return "/"
-  }
-
-  const path = redirect.split(/[?#]/, 1)[0]
-  if (path === "/admin") return "/admin"
-  return "/"
+export const authController = {
+  getToken,
+  isAuthenticated: () => Boolean(getToken()),
+  startSession(queryClient: QueryClient, token: string) {
+    localStorage.setItem(ACCESS_TOKEN_KEY, token)
+    clearSessionData(queryClient)
+  },
+  endSession,
+  expireSession(queryClient: QueryClient, error: unknown) {
+    // A request from a previous account can finish after a new login.
+    if (!isSessionUnauthorized(error, getToken())) return false
+    endSession(queryClient)
+    return true
+  },
+  syncSession(queryClient: QueryClient, event: StorageEvent) {
+    if (event.storageArea !== localStorage) return
+    if (event.key !== ACCESS_TOKEN_KEY && event.key !== null) return
+    clearSessionData(queryClient)
+    // Remount the app so open forms and route guards use the new identity.
+    window.location.reload()
+  },
 }

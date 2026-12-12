@@ -9,22 +9,25 @@ export async function signUpNewUser(
 ) {
   await page.goto("/signup")
 
-  await page.getByTestId("full-name-input").fill(name)
-  await page.getByTestId("email-input").fill(email)
-  await page.getByTestId("username-input").fill(randomUsername())
-  await page.getByTestId("password-input").fill(password)
-  await page.getByTestId("confirm-password-input").fill(password)
+  await page.getByLabel("姓名").fill(name)
+  await page.getByLabel("邮箱").fill(email)
+  await page.getByLabel("用户名").fill(randomUsername())
+  await page.getByLabel("密码", { exact: true }).fill(password)
+  await page.getByLabel("确认密码").fill(password)
   await page.getByRole("button", { name: "注册" }).click()
-  await page.goto("/login")
+  await expect(page).toHaveURL("/login")
+}
+
+export async function submitLogin(page: Page, email: string, password: string) {
+  await page.getByLabel("邮箱").fill(email)
+  await page.getByLabel("密码", { exact: true }).fill(password)
+  await page.getByRole("button", { name: "登录" }).click()
 }
 
 export async function logInUser(page: Page, email: string, password: string) {
   await page.goto("/login")
-
-  await page.getByTestId("email-input").fill(email)
-  await page.getByTestId("password-input").fill(password)
-  await page.getByRole("button", { name: "登录" }).click()
-  await page.waitForURL("/")
+  await submitLogin(page, email, password)
+  await expect(page).toHaveURL("/")
   await expect(page.getByText("账号", { exact: true })).toBeVisible()
 }
 
@@ -38,5 +41,5 @@ export async function logOutUser(page: Page) {
 
   await page.getByTestId("user-menu").click()
   await page.getByRole("menuitem", { name: "退出登录" }).click()
-  await page.goto("/login")
+  await expect(page).toHaveURL("/login")
 }

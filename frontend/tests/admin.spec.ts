@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
-import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword, randomUsername } from "./utils/random"
 import { logInUser } from "./utils/user"
+import { createUser } from "./utils/user-api"
 
 async function openCreateUserDialog(page: Page) {
   await page.getByRole("button", { name: "添加用户" }).click()

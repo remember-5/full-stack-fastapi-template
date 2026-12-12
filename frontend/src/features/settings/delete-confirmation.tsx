@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 
 import { usersDeleteUserMe } from "@/client"
@@ -14,16 +14,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { currentUserQueryKey } from "@/features/auth/auth-controller"
-import useAuth from "@/hooks/useAuth"
-import useCustomToast from "@/hooks/useCustomToast"
-import { handleApiError } from "@/lib/api-error"
+import { useLogout } from "@/features/auth/use-auth"
+import { showApiErrorToast, showSuccessToast } from "@/lib/toast"
 
 const DeleteConfirmation = () => {
-  const queryClient = useQueryClient()
-  const { showSuccessToast, showErrorToast } = useCustomToast()
   const { handleSubmit } = useForm()
-  const { logout } = useAuth()
+  const logout = useLogout()
 
   const mutation = useMutation({
     mutationFn: () => usersDeleteUserMe(),
@@ -31,10 +27,7 @@ const DeleteConfirmation = () => {
       showSuccessToast("你的账号已成功删除")
       logout()
     },
-    onError: handleApiError.bind(showErrorToast),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: currentUserQueryKey })
-    },
+    onError: showApiErrorToast,
   })
 
   const onSubmit = async () => {

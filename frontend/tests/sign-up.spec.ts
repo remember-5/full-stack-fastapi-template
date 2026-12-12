@@ -12,40 +12,25 @@ const fillForm = async (
   password: string,
   confirm_password: string,
 ) => {
-  await page.getByTestId("full-name-input").fill(full_name)
-  await page.getByTestId("email-input").fill(email)
-  await page.getByTestId("username-input").fill(username)
-  await page.getByTestId("password-input").fill(password)
-  await page.getByTestId("confirm-password-input").fill(confirm_password)
+  await page.getByLabel("姓名").fill(full_name)
+  await page.getByLabel("邮箱").fill(email)
+  await page.getByLabel("用户名").fill(username)
+  await page.getByLabel("密码", { exact: true }).fill(password)
+  await page.getByLabel("确认密码").fill(confirm_password)
 }
 
-const verifyInput = async (page: Page, testId: string) => {
-  const input = page.getByTestId(testId)
-  await expect(input).toBeVisible()
-  await expect(input).toHaveText("")
-  await expect(input).toBeEditable()
-}
-
-test("Inputs are visible, empty and editable", async ({ page }) => {
+test("Sign-up form starts empty and links to login", async ({ page }) => {
   await page.goto("/signup")
-
-  await verifyInput(page, "full-name-input")
-  await verifyInput(page, "email-input")
-  await verifyInput(page, "username-input")
-  await verifyInput(page, "password-input")
-  await verifyInput(page, "confirm-password-input")
-})
-
-test("Sign up button is visible", async ({ page }) => {
-  await page.goto("/signup")
-
+  for (const label of ["姓名", "邮箱", "用户名", "密码", "确认密码"]) {
+    const input = page.getByLabel(label, { exact: true })
+    await expect(input).toBeVisible()
+    await expect(input).toHaveValue("")
+    await expect(input).toBeEditable()
+  }
   await expect(page.getByRole("button", { name: "注册" })).toBeVisible()
-})
-
-test("Login link is visible", async ({ page }) => {
-  await page.goto("/signup")
-
-  await expect(page.getByRole("link", { name: "登录" })).toBeVisible()
+  const link = page.getByRole("link", { name: "登录" })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute("href", "/login")
 })
 
 test("Sign up with valid name, email, and password", async ({ page }) => {
@@ -56,7 +41,105 @@ test("Sign up with valid name, email, and password", async ({ page }) => {
 
   await page.goto("/signup")
   await fillForm(page, full_name, email, username, password, password)
+  const request = page.waitForRequest("**/api/v1/users/signup")
   await page.getByRole("button", { name: "注册" }).click()
+  expect((await request).postDataJSON()).toEqual({
+    full_name,
+    email,
+    username,
+    password,
+  })
+  await expect(page).toHaveURL("/login")
+})
+
+test("422 errors describe each affected input and allow correction", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/v1/users/signup",
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: {
+          detail: [
+            {
+              loc: ["body", "email"],
+              msg: "邮箱域名无效",
+              type: "value_error",
+            },
+            {
+              loc: ["body", "username"],
+              msg: "用户名不可用",
+              type: "value_error",
+            },
+          ],
+        },
+      }),
+    { times: 1 },
+  )
+  await page.goto("/signup")
+  const password = randomPassword()
+  await fillForm(
+    page,
+    "Test User",
+    randomEmail(),
+    randomUsername(),
+    password,
+    password,
+  )
+  await page.getByRole("button", { name: "注册" }).click()
+  const email = page.getByLabel("邮箱")
+  const username = page.getByLabel("用户名")
+  await expect(email).toHaveAccessibleDescription("邮箱域名无效")
+  await expect(username).toHaveAccessibleDescription("用户名不可用")
+  await expect(email).toBeFocused()
+  await email.fill(randomEmail())
+  await username.fill(randomUsername())
+  await page.getByRole("button", { name: "注册" }).click()
+  await expect(page).toHaveURL("/login")
+})
+
+test("username conflicts use the business code even if the detail changes", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/users/signup", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "USER_USERNAME_EXISTS", detail: "Username taken" },
+    }),
+  )
+  await page.goto("/signup")
+  const password = randomPassword()
+  await fillForm(
+    page,
+    "Test User",
+    randomEmail(),
+    randomUsername(),
+    password,
+    password,
+  )
+  await page.getByRole("button", { name: "注册" }).click()
+  await expect(page.getByLabel("用户名")).toHaveAccessibleDescription(
+    "该用户名已被使用",
+  )
+})
+
+test("registration enforces name and password length limits", async ({
+  page,
+}) => {
+  await page.goto("/signup")
+  const password = "p".repeat(129)
+  await fillForm(
+    page,
+    "名".repeat(256),
+    randomEmail(),
+    randomUsername(),
+    password,
+    password,
+  )
+  await page.getByLabel("确认密码").blur()
+  await expect(page.getByText("姓名最多 255 个字符")).toBeVisible()
+  await expect(page.getByText("密码最多 128 个字符")).toBeVisible()
 })
 
 test("Sign up with invalid email", async ({ page }) => {
@@ -92,7 +175,9 @@ test("Sign up with existing email", async ({ page }) => {
   await fillForm(page, fullName, email, randomUsername(), password, password)
   await page.getByRole("button", { name: "注册" }).click()
 
-  await expect(page.getByText("该邮箱已被注册")).toBeVisible()
+  await expect(page.getByLabel("邮箱")).toHaveAccessibleDescription(
+    "该邮箱已被注册",
+  )
 })
 
 test("Sign up with weak password", async ({ page }) => {

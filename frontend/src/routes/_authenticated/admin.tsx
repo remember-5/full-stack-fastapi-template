@@ -4,7 +4,6 @@ import {
   stripSearchParams,
 } from "@tanstack/react-router"
 import { useCallback } from "react"
-import { currentUserQueryOptions } from "@/features/auth/auth-controller"
 import {
   defaultUserTableSearch,
   type UpdateUserTableSearch,
@@ -20,11 +19,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
   search: {
     middlewares: [stripSearchParams<UserTableSearch>(defaultUserTableSearch)],
   },
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(
-      currentUserQueryOptions(),
-    )
-    if (!user.is_superuser) {
+  beforeLoad: ({ context }) => {
+    if (!context.currentUser.is_superuser) {
       throw redirect({
         to: "/",
       })

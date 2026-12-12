@@ -1,7 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link as RouterLink } from "@tanstack/react-router"
+import { useMutation } from "@tanstack/react-query"
+import { Link as RouterLink, useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
+import { type UserRegister, usersRegisterUser } from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import { PasswordInput } from "@/components/controls/password-input"
 import {
@@ -11,44 +14,24 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Form, FormControl, FormField, FormMessage } from "@/components/ui/form"
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import useAuth from "@/hooks/useAuth"
+import { signUpSchema } from "@/features/users/user-form-schema"
 
-const formSchema = z
-  .object({
-    email: z.email({ message: "请输入有效的邮箱地址" }),
-    username: z
-      .string()
-      .min(3, { message: "用户名至少需要 3 个字符" })
-      .max(50, { message: "用户名最多 50 个字符" })
-      .regex(/^[a-z0-9_]+$/, {
-        message: "用户名只能包含小写字母、数字和下划线",
-      }),
-    full_name: z.string().min(1, { message: "请输入姓名" }),
-    password: z
-      .string()
-      .min(1, { message: "请输入密码" })
-      .min(8, { message: "密码至少需要 8 个字符" }),
-    confirm_password: z.string().min(1, { message: "请再次输入密码" }),
-  })
-  .refine((data) => data.password === data.confirm_password, {
-    message: "两次输入的密码不一致",
-    path: ["confirm_password"],
-  })
-
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<typeof signUpSchema>
 
 export function SignUpPage() {
-  const { signUpMutation } = useAuth()
+  const navigate = useNavigate()
   const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(signUpSchema),
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
@@ -60,12 +43,20 @@ export function SignUpPage() {
     },
   })
 
+  const signUpMutation = useMutation({
+    mutationFn: (userRegister: UserRegister) =>
+      usersRegisterUser({ userRegister }),
+    onSuccess: () => {
+      void navigate({ to: "/login" })
+    },
+    onError: formErrorHandler(form),
+  })
+
   const onSubmit = (data: FormData) => {
     if (signUpMutation.isPending) return
 
-    // exclude confirm_password from submission data
-    const { confirm_password: _confirm_password, ...submitData } = data
-    signUpMutation.mutate(submitData)
+    const { email, username, full_name, password } = data
+    signUpMutation.mutate({ email, username, full_name, password })
   }
 
   return (
@@ -77,56 +68,46 @@ export function SignUpPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
+            <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
               <FieldGroup>
                 <FormField
                   control={form.control}
                   name="full_name"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="name">姓名</FieldLabel>
+                    <FormItem>
+                      <FormLabel>姓名</FormLabel>
                       <FormControl>
-                        <Input
-                          id="name"
-                          data-testid="full-name-input"
-                          placeholder="张三"
-                          type="text"
-                          {...field}
-                        />
+                        <Input placeholder="张三" type="text" {...field} />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="email"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="email">邮箱</FieldLabel>
+                    <FormItem>
+                      <FormLabel>邮箱</FormLabel>
                       <FormControl>
                         <Input
-                          id="email"
-                          data-testid="email-input"
                           placeholder="请输入邮箱"
                           type="email"
                           {...field}
                         />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="username"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="username">用户名</FieldLabel>
+                    <FormItem>
+                      <FormLabel>用户名</FormLabel>
                       <FormControl>
                         <Input
-                          id="username"
-                          data-testid="username-input"
                           placeholder="john_doe"
                           type="text"
                           autoCapitalize="none"
@@ -135,48 +116,41 @@ export function SignUpPage() {
                         />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="password"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="password">密码</FieldLabel>
+                    <FormItem>
+                      <FormLabel>密码</FormLabel>
                       <FormControl>
-                        <PasswordInput
-                          id="password"
-                          data-testid="password-input"
-                          {...field}
-                        />
+                        <PasswordInput {...field} />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="confirm_password"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="confirm-password">
-                        确认密码
-                      </FieldLabel>
+                    <FormItem>
+                      <FormLabel>确认密码</FormLabel>
                       <FormControl>
-                        <PasswordInput
-                          id="confirm-password"
-                          data-testid="confirm-password-input"
-                          {...field}
-                        />
+                        <PasswordInput {...field} />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <Field>
-                  <FieldDescription>密码至少 8 个字符。</FieldDescription>
+                  <FieldDescription>
+                    密码长度为 8 至 128 个字符。
+                  </FieldDescription>
                 </Field>
+                <FormError />
                 <Field>
                   <LoadingButton
                     type="submit"

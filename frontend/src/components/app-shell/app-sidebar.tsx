@@ -18,7 +18,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import useAuth from "@/hooks/useAuth"
+import { useAuth } from "@/features/auth/use-auth"
 
 function AppBrand() {
   return (

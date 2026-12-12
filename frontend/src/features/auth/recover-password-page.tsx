@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { loginRecoverPassword } from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import {
   Card,
@@ -13,19 +14,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Form, FormControl, FormField, FormMessage } from "@/components/ui/form"
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import useCustomToast from "@/hooks/useCustomToast"
-import { handleApiError } from "@/lib/api-error"
+import { emailSchema } from "@/features/users/user-form-schema"
+import { showSuccessToast } from "@/lib/toast"
 
 const formSchema = z.object({
-  email: z.email({ message: "请输入有效的邮箱地址" }),
+  email: emailSchema,
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -37,24 +40,17 @@ export function RecoverPasswordPage() {
       email: "",
     },
   })
-  const { showSuccessToast, showErrorToast } = useCustomToast()
-
-  const recoverPassword = async (data: FormData) => {
-    await loginRecoverPassword({
-      email: data.email,
-    })
-  }
 
   const mutation = useMutation({
-    mutationFn: recoverPassword,
+    mutationFn: ({ email }: FormData) => loginRecoverPassword({ email }),
     onSuccess: () => {
-      showSuccessToast("密码重置邮件已发送")
+      showSuccessToast("如果该邮箱已注册，我们会发送密码重置邮件。")
       form.reset()
     },
-    onError: handleApiError.bind(showErrorToast),
+    onError: formErrorHandler(form),
   })
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = (data: FormData) => {
     if (mutation.isPending) return
     mutation.mutate(data)
   }
@@ -68,27 +64,26 @@ export function RecoverPasswordPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
+            <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
               <FieldGroup>
                 <FormField
                   control={form.control}
                   name="email"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="email">邮箱</FieldLabel>
+                    <FormItem>
+                      <FormLabel>邮箱</FormLabel>
                       <FormControl>
                         <Input
-                          id="email"
-                          data-testid="email-input"
                           placeholder="请输入邮箱"
                           type="email"
                           {...field}
                         />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
+                <FormError />
                 <Field>
                   <LoadingButton type="submit" loading={mutation.isPending}>
                     继续

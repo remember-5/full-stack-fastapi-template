@@ -2,9 +2,10 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
 
 import { type UserUpdateMe, usersUpdateUserMe } from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,29 +17,23 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { currentUserQueryKey } from "@/features/auth/auth-controller"
-import { usersQueryKeys } from "@/features/users/user-query-keys"
-import useAuth from "@/hooks/useAuth"
-import useCustomToast from "@/hooks/useCustomToast"
+import { syncCurrentUser } from "@/features/auth/current-user"
+import { useAuth } from "@/features/auth/use-auth"
+import { profileSchema } from "@/features/users/user-form-schema"
+import { invalidateUserLists } from "@/features/users/user-queries"
 import { unwrapData } from "@/lib/api-client"
-import { handleApiError } from "@/lib/api-error"
+import { showSuccessToast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
-const formSchema = z.object({
-  full_name: z.string().max(30).optional(),
-  email: z.email({ message: "请输入有效的邮箱地址" }),
-})
-
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<typeof profileSchema>
 
 const UserInformation = () => {
   const queryClient = useQueryClient()
-  const { showSuccessToast, showErrorToast } = useCustomToast()
   const [editMode, setEditMode] = useState(false)
   const { user: currentUser } = useAuth()
 
   const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(profileSchema),
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
@@ -55,35 +50,28 @@ const UserInformation = () => {
   }, [currentUser, form])
 
   const mutation = useMutation({
-    mutationFn: (data: UserUpdateMe) =>
-      usersUpdateUserMe({ userUpdateMe: data }),
-    onSuccess: (response) => {
-      const updatedUser = unwrapData(response)
-      queryClient.setQueryData(currentUserQueryKey, updatedUser)
-      form.reset({
-        full_name: updatedUser.full_name ?? "",
-        email: updatedUser.email,
-      })
+    mutationFn: async (userUpdateMe: UserUpdateMe) =>
+      unwrapData(await usersUpdateUserMe({ userUpdateMe })),
+    onSuccess: (updatedUser) => {
+      syncCurrentUser(queryClient, updatedUser)
+      void invalidateUserLists(queryClient)
       showSuccessToast("用户更新成功")
       setEditMode(false)
     },
-    onError: handleApiError.bind(showErrorToast),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: usersQueryKeys.all })
-    },
+    onError: formErrorHandler(form),
   })
 
   const onSubmit = (data: FormData) => {
     const updateData: UserUpdateMe = {}
 
-    // only include fields that have changed
-    if (data.full_name !== currentUser?.full_name) {
-      updateData.full_name = data.full_name
+    if (data.full_name !== (currentUser?.full_name ?? "")) {
+      updateData.full_name = data.full_name || null
     }
     if (data.email !== currentUser?.email) {
       updateData.email = data.email
     }
 
+    if (!Object.keys(updateData).length) return onCancel()
     mutation.mutate(updateData)
   }
 
@@ -105,6 +93,7 @@ const UserInformation = () => {
       </div>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-4"
         >
@@ -157,6 +146,7 @@ const UserInformation = () => {
             }
           />
 
+          <FormError />
           <div className="flex gap-3">
             {editMode ? (
               <>

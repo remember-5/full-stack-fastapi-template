@@ -2,9 +2,10 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
 import { Link as RouterLink, useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
 
-import { loginResetPassword } from "@/client"
+import { loginResetPassword, type NewPassword } from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import { PasswordInput } from "@/components/controls/password-input"
 import {
@@ -14,37 +15,25 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Form, FormControl, FormField, FormMessage } from "@/components/ui/form"
-import useCustomToast from "@/hooks/useCustomToast"
-import { handleApiError } from "@/lib/api-error"
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
+import { newPasswordSchema } from "@/features/users/user-form-schema"
+import { showSuccessToast } from "@/lib/toast"
 
-const formSchema = z
-  .object({
-    new_password: z
-      .string()
-      .min(1, { message: "请输入密码" })
-      .min(8, { message: "密码至少需要 8 个字符" }),
-    confirm_password: z.string().min(1, { message: "请再次输入密码" }),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "两次输入的密码不一致",
-    path: ["confirm_password"],
-  })
-
-type FormData = z.infer<typeof formSchema>
+type FormData = z.infer<typeof newPasswordSchema>
 
 export function ResetPasswordPage({ token }: { token: string }) {
-  const { showSuccessToast, showErrorToast } = useCustomToast()
   const navigate = useNavigate()
 
   const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(newPasswordSchema),
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
@@ -54,14 +43,14 @@ export function ResetPasswordPage({ token }: { token: string }) {
   })
 
   const mutation = useMutation({
-    mutationFn: (data: { new_password: string; token: string }) =>
+    mutationFn: (data: NewPassword) =>
       loginResetPassword({ newPassword: data }),
     onSuccess: () => {
       showSuccessToast("密码已更新")
       form.reset()
       navigate({ to: "/login" })
     },
-    onError: handleApiError.bind(showErrorToast),
+    onError: formErrorHandler(form),
   })
 
   const onSubmit = (data: FormData) => {
@@ -78,44 +67,35 @@ export function ResetPasswordPage({ token }: { token: string }) {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
+            <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
               <FieldGroup>
                 <FormField
                   control={form.control}
                   name="new_password"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="new-password">新密码</FieldLabel>
+                    <FormItem>
+                      <FormLabel>新密码</FormLabel>
                       <FormControl>
-                        <PasswordInput
-                          id="new-password"
-                          data-testid="new-password-input"
-                          {...field}
-                        />
+                        <PasswordInput {...field} />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="confirm_password"
                   render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="confirm-password">
-                        确认密码
-                      </FieldLabel>
+                    <FormItem>
+                      <FormLabel>确认密码</FormLabel>
                       <FormControl>
-                        <PasswordInput
-                          id="confirm-password"
-                          data-testid="confirm-password-input"
-                          {...field}
-                        />
+                        <PasswordInput {...field} />
                       </FormControl>
                       <FormMessage />
-                    </Field>
+                    </FormItem>
                   )}
                 />
+                <FormError />
                 <Field>
                   <LoadingButton type="submit" loading={mutation.isPending}>
                     重置密码

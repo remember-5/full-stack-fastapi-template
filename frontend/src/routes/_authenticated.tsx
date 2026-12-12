@@ -5,11 +5,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import {
-  currentUserQueryKey,
-  currentUserQueryOptions,
-} from "@/features/auth/auth-controller"
-import { isUnauthorizedApiError } from "@/lib/api-error"
+import { currentUserQuery } from "@/features/auth/current-user"
 
 export const Route = createFileRoute("/_authenticated")({
   component: Layout,
@@ -17,6 +13,7 @@ export const Route = createFileRoute("/_authenticated")({
     const redirectToLogin = () => {
       throw redirect({
         to: "/login",
+        replace: true,
         search: {
           redirect: location.href,
         },
@@ -28,15 +25,14 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     try {
-      await context.queryClient.ensureQueryData({
-        ...currentUserQueryOptions(),
+      const currentUser = await context.queryClient.fetchQuery({
+        ...currentUserQuery,
         retry: false,
         meta: { handlesAuthRedirect: true },
       })
+      return { currentUser }
     } catch (error) {
-      if (isUnauthorizedApiError(error)) {
-        context.auth.clearToken()
-        context.queryClient.removeQueries({ queryKey: currentUserQueryKey })
+      if (context.auth.expireSession(context.queryClient, error)) {
         redirectToLogin()
       }
       throw error

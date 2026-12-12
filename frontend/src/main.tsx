@@ -10,10 +10,7 @@ import ReactDOM from "react-dom/client"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import { TooltipProvider } from "./components/ui/tooltip"
-import {
-  authController,
-  currentUserQueryKey,
-} from "./features/auth/auth-controller"
+import { authController } from "./features/auth/auth-controller"
 import "./index.css"
 import { configureApiClient } from "./lib/api-client"
 import { isForbiddenApiError, isUnauthorizedApiError } from "./lib/api-error"
@@ -22,15 +19,11 @@ import { routeTree } from "./routeTree.gen"
 configureApiClient(import.meta.env.VITE_API_URL, authController.getToken)
 
 const handleSessionExpiry = (error: Error) => {
-  if (!isUnauthorizedApiError(error) || !authController.isAuthenticated()) {
-    return
-  }
-
-  authController.clearToken()
-  queryClient.removeQueries({ queryKey: currentUserQueryKey })
+  if (!authController.expireSession(queryClient, error)) return
   void router.navigate({
     to: "/login",
     search: { redirect: router.state.location.href },
+    replace: true,
   })
 }
 
@@ -53,6 +46,10 @@ const queryClient = new QueryClient({
   }),
 })
 
+window.addEventListener("storage", (event) => {
+  authController.syncSession(queryClient, event)
+})
+
 const router = createRouter({
   routeTree,
   context: {
@@ -66,7 +63,10 @@ declare module "@tanstack/react-router" {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")
+if (!root) throw new Error("Missing #root element")
+
+ReactDOM.createRoot(root).render(
   <StrictMode>
     <ThemeProvider>
       <TooltipProvider delayDuration={0}>

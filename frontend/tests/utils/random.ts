@@ -1,16 +1,7 @@
-export const randomEmail = () =>
-  `test_${Math.random().toString(36).substring(7)}@example.com`
+import { randomBytes, randomUUID } from "node:crypto"
 
-export const randomUsername = () =>
-  `user_${Math.random().toString(36).substring(2, 10)}`
+export const randomEmail = () => `test_${randomUUID()}@example.com`
 
-export const randomTeamName = () =>
-  `Team ${Math.random().toString(36).substring(7)}`
+export const randomUsername = () => `user_${randomBytes(6).toString("hex")}`
 
-export const randomPassword = () => `${Math.random().toString(36).substring(2)}`
-
-export const slugify = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^\w-]+/g, "")
+export const randomPassword = () => randomUUID()

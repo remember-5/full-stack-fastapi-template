@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
 
 import { type UpdatePassword, usersUpdatePasswordMe } from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import { PasswordInput } from "@/components/controls/password-input"
 import {
@@ -14,30 +15,21 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import useCustomToast from "@/hooks/useCustomToast"
-import { handleApiError } from "@/lib/api-error"
+import { currentUserQuery } from "@/features/auth/current-user"
+import {
+  newPasswordSchema,
+  passwordSchema,
+} from "@/features/users/user-form-schema"
+import { showSuccessToast } from "@/lib/toast"
 
-const formSchema = z
-  .object({
-    current_password: z
-      .string()
-      .min(1, { message: "请输入密码" })
-      .min(8, { message: "密码至少需要 8 个字符" }),
-    new_password: z
-      .string()
-      .min(1, { message: "请输入密码" })
-      .min(8, { message: "密码至少需要 8 个字符" }),
-    confirm_password: z.string().min(1, { message: "请确认密码" }),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "两次输入的密码不一致",
-    path: ["confirm_password"],
-  })
+const formSchema = newPasswordSchema.safeExtend({
+  current_password: passwordSchema,
+})
 
 type FormData = z.infer<typeof formSchema>
 
 const ChangePassword = () => {
-  const { showSuccessToast, showErrorToast } = useCustomToast()
+  const queryClient = useQueryClient()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onSubmit",
@@ -53,14 +45,18 @@ const ChangePassword = () => {
     mutationFn: (data: UpdatePassword) =>
       usersUpdatePasswordMe({ updatePassword: data }),
     onSuccess: () => {
+      // This endpoint only returns a message; the dashboard displays updated_at.
+      void queryClient.invalidateQueries({
+        queryKey: currentUserQuery.queryKey,
+      })
       showSuccessToast("密码更新成功")
       form.reset()
     },
-    onError: handleApiError.bind(showErrorToast),
+    onError: formErrorHandler(form),
   })
 
-  const onSubmit = async (data: FormData) => {
-    mutation.mutate(data)
+  const onSubmit = ({ current_password, new_password }: FormData) => {
+    mutation.mutate({ current_password, new_password })
   }
 
   return (
@@ -68,7 +64,7 @@ const ChangePassword = () => {
       <div className="mb-4">
         <h3 className="font-semibold">修改密码</h3>
         <p className="text-sm text-muted-foreground">
-          请使用至少 8 个字符的强密码。
+          密码长度为 8 至 128 个字符。
         </p>
       </div>
       <Form {...form}>
@@ -84,7 +80,6 @@ const ChangePassword = () => {
                 <FormLabel>当前密码</FormLabel>
                 <FormControl>
                   <PasswordInput
-                    data-testid="current-password-input"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -103,7 +98,6 @@ const ChangePassword = () => {
                 <FormLabel>新密码</FormLabel>
                 <FormControl>
                   <PasswordInput
-                    data-testid="new-password-input"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -122,7 +116,6 @@ const ChangePassword = () => {
                 <FormLabel>确认密码</FormLabel>
                 <FormControl>
                   <PasswordInput
-                    data-testid="confirm-password-input"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -133,6 +126,7 @@ const ChangePassword = () => {
             )}
           />
 
+          <FormError />
           <LoadingButton
             type="submit"
             loading={mutation.isPending}

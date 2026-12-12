@@ -1,9 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import {
-  type AuthRedirectPath,
-  getSafeRedirectPath,
-} from "@/features/auth/auth-controller"
 import { LoginPage } from "@/features/auth/login-page"
+import { getLoginRedirect } from "@/features/auth/login-redirect"
 
 type LoginSearch = {
   redirect?: string
@@ -18,11 +15,9 @@ function validateLoginSearch(search: Record<string, unknown>): LoginSearch {
 export const Route = createFileRoute("/_auth/login")({
   component: LoginRoute,
   validateSearch: validateLoginSearch,
-  beforeLoad: async ({ context, search }) => {
+  beforeLoad: ({ context, search }) => {
     if (context.auth.isAuthenticated()) {
-      throw redirect({
-        to: getSafeRedirectPath(search.redirect),
-      })
+      throw redirect({ ...getLoginRedirect(search.redirect), replace: true })
     }
   },
   head: () => ({
@@ -36,6 +31,5 @@ export const Route = createFileRoute("/_auth/login")({
 
 function LoginRoute() {
   const { redirect } = Route.useSearch()
-  const redirectTo: AuthRedirectPath = getSafeRedirectPath(redirect)
-  return <LoginPage redirectTo={redirectTo} />
+  return <LoginPage redirectTo={getLoginRedirect(redirect)} />
 }

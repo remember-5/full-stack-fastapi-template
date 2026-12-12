@@ -1,7 +1,7 @@
 import { CalendarClock, ShieldCheck, UserRound } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import useAuth from "@/hooks/useAuth"
+import { useAuth } from "@/features/auth/use-auth"
 
 export function DashboardPage() {
   const { user } = useAuth()

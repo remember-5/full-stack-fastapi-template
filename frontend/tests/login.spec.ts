@@ -1,49 +1,24 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
 import { randomPassword } from "./utils/random.ts"
+import { logInUser, logOutUser, submitLogin } from "./utils/user"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-const fillForm = async (page: Page, email: string, password: string) => {
-  await page.getByTestId("email-input").fill(email)
-  await page.getByTestId("password-input").fill(password)
-}
-
-const verifyInput = async (page: Page, testId: string) => {
-  const input = page.getByTestId(testId)
-  await expect(input).toBeVisible()
-  await expect(input).toHaveText("")
-  await expect(input).toBeEditable()
-}
-
-test("Inputs are visible, empty and editable", async ({ page }) => {
+test("Login form starts empty and links to password recovery", async ({
+  page,
+}) => {
   await page.goto("/login")
-
-  await verifyInput(page, "email-input")
-  await verifyInput(page, "password-input")
-})
-
-test("Login button is visible", async ({ page }) => {
-  await page.goto("/login")
-
+  for (const label of ["邮箱", "密码"]) {
+    const input = page.getByLabel(label, { exact: true })
+    await expect(input).toBeVisible()
+    await expect(input).toHaveValue("")
+    await expect(input).toBeEditable()
+  }
   await expect(page.getByRole("button", { name: "登录" })).toBeVisible()
-})
-
-test("Forgot Password link is visible", async ({ page }) => {
-  await page.goto("/login")
-
-  await expect(page.getByRole("link", { name: "忘记密码？" })).toBeVisible()
-})
-
-test("Log in with valid email and password ", async ({ page }) => {
-  await page.goto("/login")
-
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
-
-  await page.waitForURL("/")
-
-  await expect(page.getByText("账号", { exact: true })).toBeVisible()
+  const link = page.getByRole("link", { name: "忘记密码？" })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute("href", "/recover-password")
 })
 
 test("Log in returns to the requested protected route", async ({ page }) => {
@@ -51,8 +26,7 @@ test("Log in returns to the requested protected route", async ({ page }) => {
   await page.waitForURL(/\/login/)
   expect(new URL(page.url()).searchParams.get("redirect")).toBe("/admin")
 
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
+  await submitLogin(page, firstSuperuser, firstSuperuserPassword)
 
   await page.waitForURL("/admin")
   await expect(page.getByRole("button", { name: "添加用户" })).toBeVisible()
@@ -60,21 +34,15 @@ test("Log in returns to the requested protected route", async ({ page }) => {
 })
 
 test("Logged-in user cannot access login page", async ({ page }) => {
+  await logInUser(page, firstSuperuser, firstSuperuserPassword)
   await page.goto("/login")
-
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
-  await page.waitForURL("/")
-
-  await page.goto("/login")
-  await page.waitForURL("/")
+  await expect(page).toHaveURL("/")
 })
 
 test("Log in with invalid email", async ({ page }) => {
   await page.goto("/login")
 
-  await fillForm(page, "invalidemail", firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
+  await submitLogin(page, "invalidemail", firstSuperuserPassword)
 
   await expect(page.getByText("请输入有效的邮箱地址")).toBeVisible()
 })
@@ -83,40 +51,19 @@ test("Log in with invalid password", async ({ page }) => {
   const password = randomPassword()
 
   await page.goto("/login")
-  await fillForm(page, firstSuperuser, password)
-  await page.getByRole("button", { name: "登录" }).click()
+  await submitLogin(page, firstSuperuser, password)
 
   await expect(page.getByText("邮箱或密码不正确")).toBeVisible()
 })
 
-test("Successful log out", async ({ page }) => {
-  await page.goto("/login")
-
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
-
-  await page.waitForURL("/")
-
-  await expect(page.getByText("账号", { exact: true })).toBeVisible()
-
-  await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "退出登录" }).click()
-  await page.waitForURL("/login")
-})
-
-test("Logged-out user cannot access protected routes", async ({ page }) => {
-  await page.goto("/login")
-
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
-
-  await page.waitForURL("/")
-
-  await expect(page.getByText("账号", { exact: true })).toBeVisible()
-
-  await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "退出登录" }).click()
-  await page.waitForURL("/login")
+test("Logout clears the token and blocks protected routes", async ({
+  page,
+}) => {
+  await logInUser(page, firstSuperuser, firstSuperuserPassword)
+  await logOutUser(page)
+  expect(
+    await page.evaluate(() => localStorage.getItem("access_token")),
+  ).toBeNull()
 
   await page.goto("/admin")
   await page.waitForURL(/\/login/)

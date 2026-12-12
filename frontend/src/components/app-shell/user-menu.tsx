@@ -16,7 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import useAuth from "@/hooks/useAuth"
+import { useLogout } from "@/features/auth/use-auth"
 import { getInitials } from "@/lib/user"
 
 const AccountSettingsDialog = lazy(() =>
@@ -46,7 +46,7 @@ function UserIdentity({ user }: { user: UserPublic }) {
 }
 
 export function UserMenu({ user }: { user?: UserPublic | null }) {
-  const { logout } = useAuth()
+  const logout = useLogout()
   const { isMobile } = useSidebar()
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)

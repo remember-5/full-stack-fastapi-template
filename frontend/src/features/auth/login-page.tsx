@@ -1,9 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link as RouterLink } from "@tanstack/react-router"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Link as RouterLink, useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import type { BodyLoginLoginAccessToken as AccessToken } from "@/client"
+import {
+  type BodyLoginLoginAccessToken as AccessToken,
+  loginLoginAccessToken,
+} from "@/client"
+import { FormError, formErrorHandler } from "@/components/controls/form-error"
 import { LoadingButton } from "@/components/controls/loading-button"
 import { PasswordInput } from "@/components/controls/password-input"
 import {
@@ -13,33 +18,31 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Form, FormControl, FormField, FormMessage } from "@/components/ui/form"
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import type { AuthRedirectPath } from "@/features/auth/auth-controller"
-import useAuth from "@/hooks/useAuth"
+import { authController } from "@/features/auth/auth-controller"
+import type { LoginRedirect } from "@/features/auth/login-redirect"
+import { emailSchema, passwordSchema } from "@/features/users/user-form-schema"
+import { unwrapData } from "@/lib/api-client"
 
 const formSchema = z.object({
-  username: z.email({ message: "请输入有效的邮箱地址" }),
-  password: z
-    .string()
-    .min(1, { message: "请输入密码" })
-    .min(8, { message: "密码至少需要 8 个字符" }),
+  username: emailSchema,
+  password: passwordSchema,
 }) satisfies z.ZodType<AccessToken>
 
 type FormData = z.infer<typeof formSchema>
 
-export function LoginPage({
-  redirectTo = "/",
-}: {
-  redirectTo?: AuthRedirectPath
-}) {
-  const { loginMutation } = useAuth({ loginRedirectTo: redirectTo })
+export function LoginPage({ redirectTo }: { redirectTo: LoginRedirect }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onBlur",
@@ -48,6 +51,18 @@ export function LoginPage({
       username: "",
       password: "",
     },
+  })
+
+  const loginMutation = useMutation({
+    mutationFn: async (data: AccessToken) =>
+      unwrapData(
+        await loginLoginAccessToken({ bodyLoginLoginAccessToken: data }),
+      ),
+    onSuccess: ({ access_token }) => {
+      authController.startSession(queryClient, access_token)
+      void navigate({ ...redirectTo, replace: true })
+    },
+    onError: formErrorHandler(form),
   })
 
   const onSubmit = (data: FormData) => {
@@ -63,34 +78,28 @@ export function LoginPage({
       </CardHeader>
       <CardContent>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
+          <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
             <FieldGroup>
               <FormField
                 control={form.control}
                 name="username"
                 render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="email">邮箱</FieldLabel>
+                  <FormItem>
+                    <FormLabel>邮箱</FormLabel>
                     <FormControl>
-                      <Input
-                        id="email"
-                        data-testid="email-input"
-                        placeholder="请输入邮箱"
-                        type="email"
-                        {...field}
-                      />
+                      <Input placeholder="请输入邮箱" type="email" {...field} />
                     </FormControl>
                     <FormMessage className="text-xs" />
-                  </Field>
+                  </FormItem>
                 )}
               />
               <FormField
                 control={form.control}
                 name="password"
                 render={({ field }) => (
-                  <Field>
+                  <FormItem>
                     <div className="flex items-center">
-                      <FieldLabel htmlFor="password">密码</FieldLabel>
+                      <FormLabel>密码</FormLabel>
                       <RouterLink
                         to="/recover-password"
                         className="ml-auto text-sm underline-offset-4 hover:underline"
@@ -99,16 +108,13 @@ export function LoginPage({
                       </RouterLink>
                     </div>
                     <FormControl>
-                      <PasswordInput
-                        id="password"
-                        data-testid="password-input"
-                        {...field}
-                      />
+                      <PasswordInput {...field} />
                     </FormControl>
                     <FormMessage className="text-xs" />
-                  </Field>
+                  </FormItem>
                 )}
               />
+              <FormError />
               <Field>
                 <LoadingButton type="submit" loading={loginMutation.isPending}>
                   登录

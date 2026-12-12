@@ -1,13 +1,10 @@
 import { test as setup } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
+import { logInUser } from "./utils/user"
 
 const authFile = "playwright/.auth/user.json"
 
 setup("authenticate", async ({ page }) => {
-  await page.goto("/login")
-  await page.getByTestId("email-input").fill(firstSuperuser)
-  await page.getByTestId("password-input").fill(firstSuperuserPassword)
-  await page.getByRole("button", { name: "登录" }).click()
-  await page.waitForURL("/")
+  await logInUser(page, firstSuperuser, firstSuperuserPassword)
   await page.context().storageState({ path: authFile })
 })

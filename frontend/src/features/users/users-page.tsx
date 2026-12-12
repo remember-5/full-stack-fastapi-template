@@ -1,11 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
-import { usersReadUsers } from "@/client"
+import { useAuth } from "@/features/auth/use-auth"
 import { CreateUserDialog } from "@/features/users/user-dialogs"
-import { usersQueryKeys } from "@/features/users/user-query-keys"
+import { userListQueryOptions } from "@/features/users/user-queries"
 import { UsersTable } from "@/features/users/users-table"
-import useAuth from "@/hooks/useAuth"
-import { unwrapData } from "@/lib/api-client"
 import { isForbiddenApiError } from "@/lib/api-error"
 import {
   type UpdateUserTableSearch,
@@ -41,9 +39,7 @@ export function UsersPage({
     isPlaceholderData,
     refetch,
   } = useQuery({
-    queryKey: usersQueryKeys.list(query),
-    queryFn: async ({ signal }) =>
-      unwrapData(await usersReadUsers(query, { signal })),
+    ...userListQueryOptions(query),
     enabled: !isDebouncing,
     placeholderData: keepPreviousData,
   })
