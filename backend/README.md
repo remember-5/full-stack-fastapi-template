@@ -47,68 +47,34 @@ $ source ../.venv/bin/activate
 Make sure your editor is using the Python interpreter at
 `.venv/bin/python` from the repository root.
 
-Backend code is organized by domain under `./backend/app/modules/`.
+## Architecture
 
-- SQLAlchemy ORM models live in `./backend/app/modules/{domain}/models.py`.
-- Pydantic request and response schemas live in `./backend/app/modules/{domain}/schemas.py`.
-- Business logic and database access live in `./backend/app/modules/{domain}/service.py`.
-- Router dependencies live in `./backend/app/modules/{domain}/dependencies.py`.
-- API endpoints live in `./backend/app/modules/{domain}/router.py`.
-- Shared infrastructure lives in `./backend/app/core/`.
-- API router aggregation lives in `./backend/app/api/`.
+[app/api/main.py](app/api/main.py) connects the domain routers to FastAPI.
+Shared infrastructure lives in `app/core`, standalone commands in `app/commands`.
 
-## Backend Direction
+Add only the files a domain needs. [System](app/modules/system) serves health
+and ping requests with a router and schemas. [Users](app/modules/users) also
+needs permissions, business rules and persistence. For example, consider
+`PATCH /api/v1/users/{user_id}`:
 
-The backend Python package name is `app`. The backend is async-first,
-domain-oriented, and built on FastAPI, Pydantic v2, SQLAlchemy 2.0 async APIs,
-and Alembic.
+1. FastAPI validates the request against a Pydantic schema. Dependencies check
+   the caller's identity and administrator role before loading the target.
+2. The router passes the update and actor ID to the users service. The service
+   checks business rules and asks the repository to flush changes through the
+   SQLAlchemy async ORM.
+3. [SessionDep](app/core/database.py) commits before sending the response or
+   rolls back on failure. Commands and test fixtures manage their own transactions.
 
-Main application directories:
-
-```text
-backend/app/
-├── main.py
-├── api/
-│   └── main.py
-├── commands/
-│   ├── export_openapi.py
-│   ├── initial_data.py
-│   └── wait_for_db.py
-├── core/
-│   ├── config.py
-│   ├── database.py
-│   ├── email.py
-│   ├── exceptions.py
-│   ├── models.py
-│   ├── pagination.py
-│   └── security.py
-└── modules/
-    ├── auth/
-    ├── users/
-    └── system/
-```
-
-Architecture summary:
-
-- Put business domains under `backend/app/modules`.
-- Put cross-cutting infrastructure under `backend/app/core`.
-- Keep `auth` independent from `users`.
-- Keep SQLAlchemy ORM models and Pydantic schemas separate.
-- Put shared ORM mixins in `backend/app/core/models.py`.
-- Put business table models in `backend/app/modules/{domain}/models.py`.
-- Use SQLAlchemy 2.0 async APIs for persistence code.
-- Pass an explicit actor id into write services for user audit fields where available.
-- Do not add new backend logic to the old SQLModel, centralized `crud.py`, or `app/api/routes` layout.
+`auth.service` reads accounts through `users.service` during login without
+modifying them. Password resets use `users.service` to store the new hash.
+The users service never calls the auth service. At the
+HTTP layer, users endpoints reuse the [current user dependency](app/modules/auth/dependencies.py).
 
 ## API Conventions
 
-- Keep `/api/v1` as the versioned API prefix.
-- Prefer RESTful names for new endpoints.
-- Preserve compatible auth endpoints where practical.
-- Use explicit `response_model` declarations.
-- Set success status codes explicitly for create, update, and delete operations.
-- Business errors include a stable `code` and a user-facing `detail` in Chinese. Clients should branch on `code`, not the message text.
-- Keep FastAPI and Pydantic's default 422 validation response for request validation errors.
+The default API prefix is `/api/v1`. Branch on the stable `code` in business
+errors, not the Chinese `detail` text. Request validation errors keep FastAPI's
+default 422 response.
 
 Example business error shape:
 
@@ -119,26 +85,11 @@ Example business error shape:
 }
 ```
 
-## Database Conventions
-
-The backend uses SQLAlchemy 2.0 async ORM with Alembic migrations.
-
-- Use plural `snake_case` table names, such as `users` and `password_reset_tokens`.
-- Use `snake_case` column names.
-- Use `_at` for datetime columns.
-- Use `_date` for date columns.
-- Use consistent foreign key column names for the same relationship.
-- Use explicit SQLAlchemy metadata naming conventions for indexes and constraints.
-- Alembic autogeneration should use the shared SQLAlchemy metadata.
-- Prefer SQL-first transformations for joins, aggregation, filtering, and sorting.
-
-The async rewrite regenerated the initial Alembic baseline. For future schema
-changes, prefer normal incremental migrations.
-
 ## Migrations
 
-Alembic is configured to use SQLAlchemy metadata from
-`./backend/app/core/database.py`.
+Alembic loads each `app/modules/<domain>/models.py` before comparing the shared
+`Base.metadata` in `app/core/database.py` with the database. New domains do not
+need a router or a manual import in `app/alembic/env.py`.
 
 After changing a model, generate a revision on the host from the repository
 root, with the PostgreSQL instance configured in `.env` running:
@@ -165,20 +116,17 @@ Alembic for schema changes and commit generated revision files.
 
 ## Backend Tests
 
-Run backend tests on the host from the repository root with dependencies
-installed and PostgreSQL running.
+Run tests on the host from the repository root after installing dependencies.
 
 ```bash
+# Full suite with PostgreSQL (add ARGS="-x" to stop on the first failure):
 make test-backend
-# Stop on the first failure:
-make test-backend ARGS="-x"
 ```
 
-Tests that use the `db` fixture share a temporary `app_test_<UUID>` database
-within the pytest session. The fixture uses the configured PostgreSQL instance,
-applies Alembic migrations, and rolls back writes after each test. Unit tests run
-without PostgreSQL. Migration tests use their own empty database and run
-`alembic upgrade head` followed by `alembic check`.
+Tests using the `db` fixture share a migrated `app_test_<UUID>` database per
+pytest session. The fixture rolls back each test's writes. Concurrent signup
+tests use separate databases so independent transactions can commit. Migration
+tests start from an empty database and run `alembic upgrade head` and `alembic check`.
 
 The fixtures verify the database name on the connections used to seed data and
 run each test. Before running migrations, the test helper checks the temporary
@@ -187,15 +135,6 @@ Each concurrent run gets its own database. At teardown, the helper opens a fresh
 maintenance connection to remove the database it created. If a run is forcibly
 killed, verify that its temporary database is abandoned before removing it
 manually.
-
-Backend tests use:
-
-- `pytest-asyncio`
-- `httpx.AsyncClient`
-- `ASGITransport`
-- async SQLAlchemy session fixtures
-- real database or isolated-schema integration tests
-- FastAPI `dependency_overrides` for auth and external services
 
 The backend image does not include `backend/tests` or all root configuration
 files required by the test suite. Use the host test command even when PostgreSQL
@@ -247,17 +186,3 @@ The email templates are in `./backend/app/email-templates/`.
 Install the [MJML extension](https://github.com/mjmlio/vscode-mjml) in VS Code.
 After creating or editing a `.mjml` file in `src`, run `MJML: Export to HTML`
 from the command palette and save the generated `.html` file in `build`.
-
-## AI And Development Rules
-
-[AGENTS.md](./AGENTS.md) remains the source of truth for backend architecture
-rules. As a practical summary:
-
-- Put new business modules under `backend/app/modules`.
-- Keep auth token logic in `backend/app/modules/auth`.
-- Keep user persistence and user management in `backend/app/modules/users`.
-- Do not create new SQLModel table models.
-- Do not combine ORM models and Pydantic schemas.
-- Do not call sync database code inside `async def`.
-- Use PyJWT for JWT handling.
-- Use ruff for Python linting and formatting.

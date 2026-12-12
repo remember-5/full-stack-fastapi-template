@@ -1,70 +1,67 @@
 # Backend Guidelines
 
-Keep the Python package named `app`. Use strict typing and consult the
-dependency manifest for supported versions. [pyproject.toml](pyproject.toml)
+Keep the package named `app`. Use strict typing in application code and tests.
+See [pyproject.toml](pyproject.toml) for versions and tooling.
 
-## Domains and API Contracts
+## Domain Responsibilities
 
-- Put domain routers, services, and dependencies in `app/modules/<domain>`.
-  Keep shared infrastructure in `app/core` and register routers in the API
-  aggregator. Keep global settings in the shared Pydantic settings module.
-  [Router aggregation](app/api/main.py) · [Settings](app/core/config.py)
-- Keep SQLAlchemy ORM models in domain `models.py` and Pydantic API schemas
-  in `schemas.py`. Use `app/core/models.py` for shared ORM mixins and helpers.
-  Put business validation that needs external state in services or dependencies.
-  Use `snake_case` for modules and functions and `PascalCase` for classes.
-- Keep authentication, tokens, login, and password reset in `auth`. Keep user
-  data, persistence, and administration in `users`. Use PyJWT for tokens and
-  reuse the existing services and dependencies across the two modules.
-  [Auth service](app/modules/auth/service.py) ·
-  [Auth dependencies](app/modules/auth/dependencies.py) ·
-  [Users dependencies](app/modules/users/dependencies.py)
-- Use `OAuth2PasswordBearer` for missing credentials (401 with
-  `WWW-Authenticate: Bearer`). Raise `InvalidToken` for expired or invalid
-  access tokens, including deleted or disabled accounts (401 with
-  `WWW-Authenticate: Bearer error="invalid_token"`). Use 403 for permission
-  checks on authenticated users. Invalid login credentials and invalid
-  password reset tokens return 400. [Auth errors](app/modules/auth/exceptions.py)
-- Use small `Annotated` dependencies for reusable existence, ownership,
-  and permission checks. Declare API response models and success status codes
-  explicitly where applicable.
-- Define business exceptions in the domain's `exceptions.py` and their
-  codes in `constants.py`. The global handler returns `detail` and `code`
-  for business errors. Preserve FastAPI's default 422 validation response.
-  [Exception handler](app/core/exceptions.py)
-- When the API contract changes, follow the root `make client` workflow.
-  [Generated API client](../AGENTS.md#generated-api-client)
+- Add files under `app/modules/<domain>` only as needed. Register routers in
+  [app/api/main.py](app/api/main.py). Within `app`, `app/core` may import only
+  other core code. Keep global settings in [core/config.py](app/core/config.py).
+- Use `router.py` for HTTP, `dependencies.py` for small `Annotated` dependencies,
+  `service.py` for workflows and business rules, and `repository.py` for SQL.
+  Keep SQLAlchemy `models.py` separate from Pydantic `schemas.py`. Validate
+  external state in services or dependencies, not schema validators.
+- Call other domains through services, never their routers or repositories.
+  Keep service imports acyclic. HTTP dependencies may reuse authentication
+  dependencies from another domain.
+- [Auth](app/modules/auth/service.py) checks credentials and handles recovery.
+  Issue and validate JWTs with PyJWT in [tokens.py](app/modules/auth/tokens.py).
+  [Users](app/modules/users/service.py) owns accounts and all password writes.
+  Login verifies credentials without modifying the user record.
+
+## API Contracts
+
+- Authenticate and check caller/path permissions before loading the target.
+  Test both existing and missing targets: a 404 must not mask a 401 or 403.
+- Use `OAuth2PasswordBearer` for missing credentials (401, `WWW-Authenticate:
+  Bearer`). Raise `InvalidToken` for expired or invalid access tokens and deleted
+  or disabled accounts (401, `WWW-Authenticate: Bearer error="invalid_token"`).
+  Return 403 for insufficient permissions and 400 for invalid login credentials
+  or reset tokens. Keep recovery responses independent of account existence.
+- Declare response models and non-default success codes explicitly. Define
+  domain errors in `exceptions.py` and stable codes in `constants.py`. Preserve
+  the [business error](app/core/exceptions.py) fields `detail` and `code` and
+  FastAPI's default 422 response. Follow the [client workflow](../AGENTS.md#generated-api-client)
+  for contract changes.
 
 ## Async I/O and Persistence
 
-- Use `async def` and await nonblocking I/O. Use a sync route for wholly
-  blocking I/O or offload blocking calls from async routes to a threadpool.
-  Run CPU-heavy work in a worker process.
-- Use the shared SQLAlchemy `AsyncSession` for request work. `SessionDep`
-  uses `Depends(get_session, scope="function")`, so `get_session` finishes
-  before the response is sent. It commits on success and rolls back and
-  re-raises on exceptions. Services use `flush()` and `refresh()` as needed.
-  Leave commit and rollback to the session dependency or to the command or
-  test fixture that owns the session. [SessionDep and get_session](app/core/database.py)
-- Pass `actor_id` to services writing user-audited records. Use the shared
-  audit fields and let SQLAlchemy's `onupdate` maintain `updated_at`.
-  [ORM mixins](app/core/models.py) · [Users service](app/modules/users/service.py)
-- Use plural `snake_case` table names and `snake_case` columns. Use `_at` for
-  timestamps, `_date` for dates, and consistent names for foreign keys that
-  represent the same relationship. Use SQL for filtering, sorting, and aggregation.
-- Use incremental, static Alembic revisions and shared `Base.metadata`.
-  Provide a downgrade or document why the revision is irreversible. Follow
-  the root workflow to generate, review, and apply migrations.
-  [Alembic environment](app/alembic/env.py) ·
-  [Migration workflow](../AGENTS.md#database-migrations)
+- Await async I/O. Offload blocking calls to threads and CPU-bound Python work
+  to processes. Use the [async password helpers](app/core/security.py) to run
+  Argon2 in its dedicated, concurrency-limited thread pool.
+- Use [SessionDep](app/core/database.py) for request work. Keep `scope="function"`
+  so `get_session` commits before sending the response or rolls back and re-raises
+  on failure. Repositories may flush and refresh. Only the owning dependency,
+  command or test fixture commits or rolls back. Never share an `AsyncSession`
+  across concurrent tasks.
+- Send write notifications only after commit. Pass plain values, never sessions
+  or ORM objects, to background tasks. Never email or log plaintext passwords.
+- Pass `actor_id` for audited writes when known. Use [shared mixins](app/core/models.py)
+  and let SQLAlchemy's `onupdate` maintain `updated_at`.
+- Use plural `snake_case` tables, `snake_case` columns, `_at` for timestamps,
+  `_date` for dates and consistent foreign key names. Filter, sort and aggregate
+  in SQL. Uniqueness prechecks can race: at flush, map only known PostgreSQL
+  unique violations by constraint name to 409. Re-raise other database errors.
+- [Alembic](app/alembic/env.py) discovers `app/modules/<domain>/models.py`
+  through shared `Base.metadata` without router registration. Use incremental,
+  static [migrations](../AGENTS.md#database-migrations) with a downgrade or
+  document why the change is irreversible.
 
 ## Verification
 
-- Run `bash scripts/lint.sh` from `backend/` for mypy, ty, and Ruff checks.
-- Run `make test-backend` on the host with PostgreSQL available. Use the `db`
-  fixture to opt into a migrated temporary database. Reuse the session override
-  for API tests with `httpx.AsyncClient` and `ASGITransport`. The suite includes
-  the Alembic check.
-  [Test database](tests/utils/database.py) · [Test fixtures](tests/conftest.py)
-- Add focused `test_*.py` cases for changed services, dependencies, and API
-  contracts. Cover migration changes in [tests/scripts](tests/scripts).
+- From `backend/`, run `bash scripts/lint.sh` for mypy, ty and Ruff on `app` and `tests`.
+- Add focused tests for changed services, permissions and API contracts. Reuse
+  the [db and client fixtures](tests/conftest.py) for rollback and session overrides.
+  Run `make test-backend` from the repository root on the host with PostgreSQL for the full suite,
+  including [migration checks](tests/scripts/test_migrations.py).
