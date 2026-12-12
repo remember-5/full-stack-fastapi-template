@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 import { useAuth } from "@/features/auth/use-auth"
-import { CreateUserDialog } from "@/features/users/user-dialogs"
 import { userListQueryOptions } from "@/features/users/user-queries"
 import { UsersTable } from "@/features/users/users-table"
 import { isForbiddenApiError } from "@/lib/api-error"
+import { CreateUserDialog } from "./dialogs/create-user-dialog"
 import {
   type UpdateUserTableSearch,
   type UserTableSearch,

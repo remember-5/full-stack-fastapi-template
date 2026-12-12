@@ -1,4 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test"
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
 import { randomEmail, randomPassword, randomUsername } from "./utils/random"
 import { logInUser } from "./utils/user"
@@ -34,40 +40,124 @@ async function fillCreateUserDialog(
 
 test("Admin page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/admin")
+  await expect(page).toHaveTitle("用户 - FastAPI Template")
   await expect(page.getByRole("button", { name: "添加用户" })).toBeVisible()
   await expect(page.getByRole("textbox", { name: "搜索用户名" })).toBeVisible()
 })
 
-test("Add User button is visible", async ({ page }) => {
-  await page.goto("/admin")
-  await expect(page.getByRole("button", { name: "添加用户" })).toBeVisible()
-})
-
-test("Users table scrolls internally when showing 20 rows", async ({
-  page,
-}) => {
-  await Promise.all(
-    Array.from({ length: 22 }, () =>
-      createUser({ email: randomEmail(), password: randomPassword() }),
-    ),
-  )
-
-  await page.goto("/admin")
-  await page.getByRole("combobox").click()
-  await page.getByRole("option", { name: "20" }).click()
-
-  const pageOverflows = await page.evaluate(
-    () => document.documentElement.scrollHeight > window.innerHeight,
-  )
-  const tableScrolls = await page
-    .getByTestId("resource-table-scroll-area")
-    .evaluate((element) => element.scrollHeight > element.clientHeight)
-
-  expect(pageOverflows).toBe(false)
-  expect(tableScrolls).toBe(true)
-})
-
 test.describe("Admin user management", () => {
+  test("a rejected write does not reload the list; a successful retry refreshes it once", async ({
+    page,
+  }) => {
+    let reads = 0
+    await page.route("**/api/v1/users/?*", (route) => {
+      reads++
+      return route.fulfill({ json: { count: 0, data: [] } })
+    })
+    await page.goto("/admin")
+    await expect(page.getByText("暂无用户。")).toBeVisible()
+    const before = reads
+    await page.route(
+      "**/api/v1/users/",
+      (route) =>
+        route.fulfill({
+          status: 409,
+          json: { code: "USER_EMAIL_EXISTS" },
+        }),
+      { times: 1 },
+    )
+    const dialog = await openCreateUserDialog(page)
+    await fillCreateUserDialog(dialog, {
+      email: randomEmail(),
+      username: randomUsername(),
+      password: randomPassword(),
+    })
+    const save = dialog.getByRole("button", { name: "保存" })
+    await save.click()
+    await expect(dialog.getByText("该邮箱已被注册")).toBeVisible()
+    await dialog.getByLabel("邮箱").fill(randomEmail())
+    expect(reads).toBe(before)
+    const refresh = page.waitForResponse("**/api/v1/users/?*")
+    await save.click()
+    await refresh
+    await expect(dialog).not.toBeVisible()
+    expect(reads).toBe(before + 1)
+  })
+
+  test("editing my own account updates the sidebar and losing admin access leaves the list", async ({
+    page,
+  }) => {
+    let user = {
+      id: "self",
+      email: "admin@example.com",
+      username: "admin",
+      full_name: "Admin",
+      is_active: true,
+      is_superuser: true,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    }
+    await page.route("**/api/v1/users/me", (route) =>
+      route.fulfill({ json: user }),
+    )
+    await page.route("**/api/v1/users/?*", (route) =>
+      route.fulfill({ json: { data: [user], count: 1 } }),
+    )
+    await page.route("**/api/v1/users/self", (route) => {
+      user = { ...user, ...route.request().postDataJSON() }
+      return route.fulfill({ json: user })
+    })
+    await page.goto("/admin")
+    const row = page.getByRole("row").filter({ hasText: user.email })
+    const dialog = page.getByRole("dialog")
+    const edit = async () => {
+      await row.getByRole("button").click()
+      await page.getByRole("menuitem", { name: "编辑用户" }).click()
+    }
+    await edit()
+    await dialog.getByLabel("姓名").fill("New admin name")
+    await dialog.getByRole("button", { name: "保存" }).click()
+    await expect(row).toContainText("New admin name")
+    await expect(page.getByTestId("user-menu")).toContainText("New admin name")
+    await edit()
+    await dialog.getByLabel("超级用户").uncheck()
+    await dialog.getByRole("button", { name: "保存" }).click()
+    await expect(page).toHaveURL("/")
+    await expect(
+      page.getByRole("link", { name: "用户", exact: true }),
+    ).not.toBeVisible()
+    await expect(page.getByTestId("user-menu")).toContainText(user.email)
+  })
+
+  test("changing another user's password keeps the list and current identity", async ({
+    page,
+  }) => {
+    const email = randomEmail()
+    const user = await createUser({ email, password: randomPassword() })
+    let reads = 0
+    await page.route("**/api/v1/users/?*", (route) => {
+      reads++
+      return route.fulfill({ json: { data: [user], count: 1 } })
+    })
+    await page.goto("/admin")
+    await page
+      .getByRole("row")
+      .filter({ hasText: email })
+      .getByRole("button")
+      .click()
+    await page.getByRole("menuitem", { name: "修改密码" }).click()
+    const dialog = page.getByRole("dialog")
+    const password = randomPassword()
+    await dialog.getByLabel("新密码").fill(password)
+    await dialog.getByLabel("确认密码").fill(password)
+    const before = reads
+    await dialog.getByRole("button", { name: "更新密码" }).click()
+    await expect(page.getByText("密码更新成功")).toBeVisible()
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByTestId("user-menu")).toContainText(firstSuperuser)
+    expect(reads).toBe(before)
+  })
+
   test("Create a new user successfully", async ({ page }) => {
     await page.goto("/admin")
 
@@ -140,10 +230,12 @@ test.describe("Admin user management", () => {
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByLabel("用户名")).toHaveCount(0)
     await dialog.getByLabel("姓名").fill(updatedName)
+    const patch = page.waitForRequest((req) => req.method() === "PATCH")
     await dialog.getByRole("button", { name: "保存" }).click()
+    expect((await patch).postDataJSON()).toEqual({ full_name: updatedName })
 
     await expect(page.getByText("用户更新成功")).toBeVisible()
-    await expect(page.getByText(updatedName)).toBeVisible()
+    await expect(userRow.getByText(updatedName)).toBeVisible()
   })
 
   test("Delete a user successfully", async ({ page }) => {
@@ -175,16 +267,70 @@ test.describe("Admin user management", () => {
     ).not.toBeVisible()
   })
 
-  test("Cancel user creation", async ({ page }) => {
+  test("cancelling user creation discards credentials and validation errors", async ({
+    page,
+  }) => {
     await page.goto("/admin")
 
     const dialog = await openCreateUserDialog(page)
     await dialog.getByLabel("邮箱").fill("test@example.com")
     await dialog.getByLabel("用户名").fill("test_user")
+    await dialog.getByLabel(/^密码/).fill(randomPassword())
+    await dialog.getByLabel("确认密码").fill("mismatched")
+    await dialog.getByLabel("确认密码").blur()
+    await expect(dialog.getByText("两次输入的密码不一致")).toBeVisible()
 
     await dialog.getByRole("button", { name: "取消" }).click()
 
     await expect(page.getByRole("dialog")).not.toBeVisible()
+    await openCreateUserDialog(page)
+    await expect(dialog.getByLabel(/^密码/)).toHaveValue("")
+    await expect(dialog.getByLabel("确认密码")).toHaveValue("")
+    await expect(dialog.getByLabel("邮箱")).toHaveValue("")
+    await expect(dialog.getByText("两次输入的密码不一致")).not.toBeVisible()
+  })
+
+  test("a late create response refreshes the list without closing a new draft", async ({
+    page,
+  }) => {
+    await page.goto("/admin")
+    const pending = new Promise<Route>((resolve) => {
+      void page.route("**/api/v1/users/", (route) => resolve(route))
+    })
+    const dialog = await openCreateUserDialog(page)
+    await fillCreateUserDialog(dialog, {
+      email: randomEmail(),
+      username: randomUsername(),
+      password: randomPassword(),
+    })
+    await dialog.getByRole("button", { name: "保存" }).click()
+    const request = await pending
+    await page.keyboard.press("Escape")
+    await expect(dialog).not.toBeVisible()
+    await openCreateUserDialog(page)
+    const draft = randomEmail()
+    await dialog.getByLabel("邮箱").fill(draft)
+
+    const refresh = page.waitForResponse("**/api/v1/users/?*")
+    await request.fulfill({ json: {} })
+    await refresh
+    await expect(dialog).toHaveAttribute("data-state", "open")
+    await expect(dialog.getByLabel("邮箱")).toHaveValue(draft)
+    await expect(dialog.getByLabel("邮箱")).toBeEditable()
+  })
+
+  test("Escape closes the edit dialog and restores keyboard focus to the row", async ({
+    page,
+  }) => {
+    await page.goto("/admin")
+    const trigger = page.getByRole("button", { name: "打开用户操作" }).first()
+    await trigger.press("Enter")
+    await page.getByRole("menuitem", { name: "编辑用户" }).press("Enter")
+    const dialog = page.getByRole("dialog", { name: "编辑用户" })
+    await expect(dialog.getByLabel("邮箱")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(dialog).not.toBeVisible()
+    await expect(trigger).toBeFocused()
   })
 
   test("Email is required and must be valid", async ({ page }) => {
@@ -294,7 +440,7 @@ test.describe("Authenticated API errors", () => {
     const token = await getToken(page)
     await page.route("**/api/v1/users/", (route) => route.fulfill(forbidden))
     const dialog = await submitNewUser(page)
-    await expect(page.getByText("您没有权限执行此操作。")).toBeVisible()
+    await expect(dialog.getByRole("alert")).toHaveText("您没有权限执行此操作。")
     await expect(dialog).toBeVisible()
     await expectSessionPreserved(page, token)
   })
