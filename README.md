@@ -178,49 +178,10 @@ Unit tests run without PostgreSQL. Integration and migration tests use fresh
 them when the run ends. Pass pytest options through `ARGS`, for example
 `make test-backend ARGS="-x -k login"`.
 
-Initialize the development database if needed, then start the development
-backend for browser tests. Start Mailpit for the password recovery test and
-check the [local email settings](#local-email-with-mailpit). Install Chromium
-once and after each Playwright upgrade.
-
-```bash
-make client
-make init-db
-docker compose up -d --wait mailpit
-(cd frontend && bunx playwright install chromium)
-make dev-backend
-```
-
-Run Playwright from a second terminal.
-
-```bash
-make test-frontend
-make test-frontend ARGS="reset-password.spec.ts"
-make test-ui
-```
-
-Playwright starts or reuses Vite and uses the configured development backend.
-Browser tests create and modify data in the development database. Browser
-reports are saved to `frontend/playwright-report/` and
-`frontend/test-results/`. Backend coverage is saved to `backend/htmlcov/`.
-
-### Playwright in Docker
-
-Run browser tests in the Playwright **1.62.1** image with the development
-Compose services from the repository root.
-
-```bash
-make client
-docker compose up -d --build --wait backend mailpit
-docker compose run --rm --build playwright
-docker compose run --rm playwright bunx playwright test reset-password.spec.ts
-```
-
-The `test` profile keeps Playwright out of ordinary `docker compose up` runs.
-Playwright starts Vite in the test container and uses the Compose backend at
-`http://backend:8000` and Mailpit at `http://mailpit:8025`. Docker browser tests
-use the configured development database. Reports are written to
-`frontend/playwright-report/` and `frontend/test-results/`.
+Backend coverage is saved to `backend/htmlcov/`. Unlike backend tests,
+`make test-frontend` writes to the development database. See the
+[Playwright guide](frontend/README.md#browser-tests) for host and Docker
+setup, running selected tests and viewing reports.
 
 ### Local Email with Mailpit
 
@@ -284,14 +245,10 @@ make test-frontend ARGS="--project=chromium"
 make migration MSG="add users index"
 ```
 
-Integration and migration tests require PostgreSQL. Host Playwright requires
-the development backend and Mailpit, and starts or reuses Vite.
-`make check` does not run Playwright tests or the frontend build.
-Its steps run sequentially through the individual Make targets and stop on failure.
-Frontend type checks use the same configuration as the production build;
-Playwright test files are excluded.
-`make format` includes the existing frontend script's unsafe automatic fixes;
-review its changes before committing.
+`make check` stops on the first failure. It type-checks the frontend, including
+Playwright tests, scripts and tool configuration. Run `make test-frontend` and
+`make build-frontend` separately to execute the tests and build the app.
+`make format` applies formatting and safe Biome fixes to the frontend.
 
 `make test-backend` runs `backend/scripts/test.sh` against the configured
 PostgreSQL instance using disposable test databases.
@@ -350,9 +307,8 @@ Docker, let Watch synchronize it or rebuild and recreate the backend container.
 - Backend development: [backend/README.md](./backend/README.md)
 - Backend architecture and AI-agent rules: [backend/AGENTS.md](./backend/AGENTS.md)
 - Frontend development: [frontend/README.md](./frontend/README.md)
+- Frontend architecture and AI-agent rules: [frontend/AGENTS.md](./frontend/AGENTS.md)
 - License and original copyright notice: [LICENSE](./LICENSE)
-
-Use [backend/AGENTS.md](./backend/AGENTS.md) as the source of truth for backend architecture rules when making backend changes.
 
 ## Attribution
 

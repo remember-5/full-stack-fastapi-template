@@ -162,44 +162,7 @@ make test-backend
 `app_test_<UUID>` 临时库，运行结束后清理。可通过 `ARGS` 传递 pytest 参数，
 例如 `make test-backend ARGS="-x -k login"`。
 
-运行浏览器测试前，按需初始化开发库并启动开发后端。密码找回测试需要启动 Mailpit，
-并检查[本地邮件配置](#使用-mailpit-测试本地邮件)。首次运行或升级 Playwright 后，安装匹配的 Chromium。
-
-```bash
-make client
-make init-db
-docker compose up -d --wait mailpit
-(cd frontend && bunx playwright install chromium)
-make dev-backend
-```
-
-在另一个终端中运行 Playwright。
-
-```bash
-make test-frontend
-make test-frontend ARGS="reset-password.spec.ts"
-make test-ui
-```
-
-Playwright 会启动或复用本机 Vite，并访问已配置的开发后端。浏览器测试会在开发库中
-创建和修改数据。报告位于 `frontend/playwright-report/` 和
-`frontend/test-results/`。后端覆盖率报告位于 `backend/htmlcov/`。
-
-### 在 Docker 中运行 Playwright
-
-如需在 Playwright **1.62.1** 镜像中运行浏览器测试，从仓库根目录启动现有的 Compose 开发服务。
-
-```bash
-make client
-docker compose up -d --build --wait backend mailpit
-docker compose run --rm --build playwright
-docker compose run --rm playwright bunx playwright test reset-password.spec.ts
-```
-
-Playwright 服务属于 `test` profile，普通的 `docker compose up` 不会运行它。
-测试容器内的 Vite 通过 `http://backend:8000` 访问 Compose 后端，并通过
-`http://mailpit:8025` 访问 Mailpit。Docker 浏览器测试使用配置的开发数据库，
-报告写入 `frontend/playwright-report/` 和 `frontend/test-results/`。
+后端覆盖率报告位于 `backend/htmlcov/`。与后端测试不同，`make test-frontend` 会写入开发库。本机与 Docker 环境配置、按需运行测试和查看报告的步骤见 [Playwright 指南](frontend/README.zh-CN.md#浏览器测试)。
 
 ### 使用 Mailpit 测试本地邮件
 
@@ -251,7 +214,7 @@ make test-frontend ARGS="--project=chromium"
 make migration MSG="add users index"
 ```
 
-集成测试和迁移检查需要 PostgreSQL。本机 Playwright 测试需要开发后端和 Mailpit，并启动或复用 Vite。`make check` 依次调用各个 Make 目标，任一步骤失败后停止。Playwright 测试和前端构建有各自的入口。前端类型检查使用与生产构建相同的配置。`make format` 会调用现有前端脚本中的 `--unsafe` 自动修复，提交前请审核变更。
+`make check` 任一步骤失败后停止。前端类型检查包含 Playwright 测试、脚本和工具配置。实际执行浏览器测试和构建前端需单独运行 `make test-frontend` 和 `make build-frontend`。`make format` 对前端执行格式化并应用 Biome 安全修复。
 
 `make test-backend` 会执行 `backend/scripts/test.sh`，连接配置好的 PostgreSQL 实例并使用独立测试数据库。
 
@@ -303,9 +266,8 @@ make migration MSG="describe change"
 - [后端开发](./backend/README.zh-CN.md)
 - 后端架构与 AI 助手规则：[backend/AGENTS.md](./backend/AGENTS.md)
 - [前端开发](./frontend/README.zh-CN.md)
+- 前端架构与 AI 助手规则：[frontend/AGENTS.md](./frontend/AGENTS.md)
 - 许可证及原始版权声明：[LICENSE](./LICENSE)
-
-修改后端时，以 [backend/AGENTS.md](./backend/AGENTS.md) 中的架构规则为准。
 
 ## 致谢
 

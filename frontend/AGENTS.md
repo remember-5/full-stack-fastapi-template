@@ -1,83 +1,50 @@
 # Frontend Guidelines
 
-Use Bun and keep TypeScript strict. Consult the workspace manifest for scripts
-and dependency versions. [package.json](package.json)
+Use Bun and strict TypeScript. Run Make targets from the repository root and
+workspace scripts from `frontend/`. Follow the [SDK workflow](../AGENTS.md#generated-api-client)
+before starting Vite or running checks that import `@/client`.
 
-Use `kebab-case` for ordinary source files, `PascalCase` for component exports,
-and TanStack Router naming conventions for route files.
+## File boundaries
 
-## Routing and Features
+- Use `kebab-case` for source files and `PascalCase` for components. Follow
+  TanStack Router file conventions in `src/routes`. Keep route guards, search
+  validation and page composition there. Edit route sources, never the
+  generated `src/routeTree.gen.ts`.
+- Keep pages, forms, dialogs, query options and mutations in `src/features/<domain>`.
+  Share controls through `src/components/controls` and navigation through
+  `src/components/app-shell`. Reuse shadcn/ui, Radix and `src/index.css` theme tokens.
+- Keep domain columns, filters and URL state out of the shared table. For
+  paginated APIs, sort and filter on the server and use its filtered count.
+  See [users](src/features/users/users-page.tsx) and [table state](src/features/users/user-table-state.ts).
 
-- Keep TanStack Router file routes in `src/routes`. Use them for guards,
-  search validation, and page composition. Put screens, tables, dialogs,
-  and forms in `src/features/<domain>`.
-- Put protected pages under the `_authenticated` layout and use TanStack
-  Router's `redirect` in `beforeLoad` for access checks.
-  [Authentication guard](src/routes/_authenticated.tsx) ·
-  [Admin guard](src/routes/_authenticated/admin.tsx)
-- Edit and commit route files under `src/routes`. The TanStack Router Vite
-  plugin regenerates the Git-ignored `src/routeTree.gen.ts` during development.
-  Type checks and production builds also generate it automatically. Run
-  `bun run generate-route-tree` from `frontend/` to regenerate it on demand.
-  [Vite configuration](vite.config.ts) · [Frontend scripts](package.json)
+## Session and data
 
-## API and Authentication
+- Put protected routes under `_authenticated`. Check access in `beforeLoad`
+  and extend the [login return paths](src/features/auth/login-redirect.ts)
+  when adding a destination. Never navigate to a raw redirect parameter.
+- Use the [auth controller](src/features/auth/auth-controller.ts) for token
+  changes, request cancellation and cache clearing. Keep SDK setup in
+  [main.tsx](src/main.tsx). Share [currentUserQuery](src/features/auth/current-user.ts)
+  between the [guard](src/routes/_authenticated.tsx) and [useAuth](src/features/auth/use-auth.ts).
+- Follow the [401/403 contract](../AGENTS.md#authentication-and-authorization).
+  Only a 401 for the current bearer token may expire the session. The guard
+  redirects during initial loading; shared Query and Mutation handlers cover
+  later requests. Do not retry 401 or 403 automatically.
+- Use generated SDK functions and types. Pass query cancellation signals to
+  the SDK and unwrap Axios responses with `unwrapData` before rendering.
+  Include all request parameters in [list keys](src/features/users/user-query-keys.ts).
+  Update or invalidate affected caches on success. Keep dialog closing and
+  field errors in the submitting form's `mutate` callbacks, so a late response
+  cannot change a reopened form.
 
-- Use generated SDK functions and request/response types from `@/client`.
-  Use the root `make client` workflow to refresh the SDK, then update the
-  call sites. Unwrap Axios responses with `unwrapData` before passing data
-  to the UI. [Generated API client](../AGENTS.md#generated-api-client) ·
-  [API client helpers](src/lib/api-client.ts)
-- Use TanStack Query for server state and local React state for ephemeral UI.
-  Use stable resource-based query keys, include all request parameters in
-  list query keys, and invalidate the affected keys after successful mutations.
-  [User query keys](src/features/users/user-query-keys.ts)
-- Reuse `src/components/controls/data-table` and keep columns and domain
-  filters in the feature. For paginated APIs, filter and sort on the server.
-  Use the API's filtered total as the pagination row count.
-  [Users page](src/features/users/users-page.tsx) ·
-  [Users table](src/features/users/users-table.tsx)
-- Preserve the bearer-token flow and the `access_token` localStorage key
-  through the auth controller and `useAuth`. Keep API URL and token setup in
-  `src/main.tsx`. On 401, clear the token and current user cache and redirect
-  to login with the return path. The protected route guard handles its own
-  redirect during initial loading. Use shared query and mutation handlers
-  for subsequent requests. On 403, preserve the session and show the error
-  on the page or at the action. Skip automatic retries for 401 and 403.
-  [Auth controller](src/features/auth/auth-controller.ts) ·
-  [Auth hook](src/hooks/useAuth.ts) · [App setup](src/main.tsx)
+## Forms and tests
 
-## Components and Forms
-
-- Reuse shadcn/ui and Radix primitives. Keep reusable controls in
-  `src/components/controls` and shell or navigation changes in
-  `src/components/app-shell`. Use Tailwind and the theme tokens in
-  `src/index.css` for light and dark modes.
-- Use React Hook Form for forms with validation, async submission, or multiple
-  fields. Use Zod for client-side validation and generated request types for
-  submission. Show pending state and surface validation and API errors near
-  the action.
-- Associate form controls with visible labels, give icon-only buttons
-  accessible names, and preserve keyboard navigation. Make loading, empty,
-  and error states understandable without relying on color alone.
-
-## Verification
-
-- Run `bun run lint` from `frontend/` for Biome checks. Run `bun run build`
-  there when changes affect TypeScript, routes, imports, or build configuration.
-- Run relevant Playwright specs for changes to auth, routing, settings, admin,
-  forms, or other user-visible workflows. Use role and label locators and keep
-  specs independent. Run a subset from the root with
-  `make test-frontend ARGS="admin.spec.ts user-table.spec.ts"`.
-- For host browser tests, configure the root `.env` with administrator
-  credentials and Mailpit settings, initialize the development database, and
-  keep the backend running. Start Mailpit for password recovery tests with
-  `docker compose up -d --wait mailpit`. Install matching Chromium binaries
-  with `bunx playwright install chromium` from `frontend/`. Playwright
-  starts or reuses Vite unless `PLAYWRIGHT_BASE_URL` points to a running
-  frontend. [Playwright configuration](playwright.config.ts) ·
-  [Local services and Mailpit](../README.md#local-email-with-mailpit)
-- For Docker browser tests, use `docker compose run --rm --build playwright`
-  from the root with the development Compose services. Keep the Playwright
-  package and browser image versions aligned. The image build consumes the
-  generated SDK from the checkout. [Playwright Dockerfile](Dockerfile.playwright)
+- Use React Hook Form and Zod for validated forms. Reuse [user schemas](src/features/users/user-form-schema.ts)
+  and submit only SDK request fields. Use [formErrorHandler and FormError](src/components/controls/form-error.tsx)
+  for field and form errors. Show pending, empty and error states explicitly.
+- Associate inputs with visible labels. Give icon buttons accessible names,
+  support keyboard navigation and restore focus when dialogs close.
+- Run `bun run lint` and, for TypeScript, route or build changes, `make build-frontend`.
+  Run [Playwright](README.md#browser-tests) for affected workflows. Keep tests
+  independent, prefer role and label locators, and assert application-driven
+  navigation. Keep the [Playwright package](package.json) and [image](Dockerfile.playwright) aligned.
