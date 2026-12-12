@@ -12,7 +12,7 @@ class ErrorResponse(BaseModel):
 
 class AppException(Exception):
     status_code = status.HTTP_400_BAD_REQUEST
-    detail = "Application error"
+    detail = "操作失败，请稍后重试。"
     code = "APP_ERROR"
     headers: Mapping[str, str] | None = None
 
@@ -26,6 +26,7 @@ class AppException(Exception):
         self.detail = detail or self.detail
         self.code = code or self.code
         self.status_code = status_code or self.status_code
+        super().__init__(self.detail)
 
 
 async def app_exception_handler(_request: Request, exc: Exception) -> JSONResponse:

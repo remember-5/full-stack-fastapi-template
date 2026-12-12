@@ -38,6 +38,7 @@ async def test_get_access_token_incorrect_password(client: AsyncClient) -> None:
     )
     assert response.status_code == 400
     assert response.json()["code"] == "AUTH_INVALID_CREDENTIALS"
+    assert response.json()["detail"] == "邮箱或密码不正确"
 
 
 async def test_missing_access_token(client: AsyncClient) -> None:
@@ -45,6 +46,7 @@ async def test_missing_access_token(client: AsyncClient) -> None:
 
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json() == {"detail": "请先登录"}
 
 
 @pytest.mark.parametrize("reason", ["malformed", "expired", "wrong_signature"])
@@ -66,6 +68,7 @@ async def test_invalid_access_token(
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
     assert response.json()["code"] == "AUTH_INVALID_TOKEN"
+    assert response.json()["detail"] == "登录状态已失效，请重新登录"
 
 
 async def test_disabled_account_rejects_existing_access_token(
@@ -88,6 +91,7 @@ async def test_disabled_account_rejects_existing_access_token(
     )
     assert login.status_code == 400
     assert login.json()["code"] == "AUTH_INACTIVE_USER"
+    assert login.json()["detail"] == "该账号已停用"
 
 
 async def test_recovery_password_does_not_enumerate_users(client: AsyncClient) -> None:
@@ -155,3 +159,4 @@ async def test_reset_password_invalid_token(client: AsyncClient) -> None:
     )
     assert response.status_code == 400
     assert response.json()["code"] == "AUTH_INVALID_TOKEN"
+    assert response.json()["detail"] == "重置链接无效或已过期"

@@ -100,14 +100,14 @@ backend/app/
 - 尽可能保持认证端点兼容。
 - 显式声明 `response_model`。
 - 显式设置创建、更新和删除操作成功时的 HTTP 状态码。
-- 业务错误应包含稳定的 `detail` 和 `code` 字段值。
+- 业务错误用 `code` 提供稳定的错误码，用 `detail` 提供面向用户的中文提示。客户端应根据 `code` 判断错误类型，不要匹配提示文案。
 - 请求校验错误沿用 FastAPI 和 Pydantic 默认的 422 响应。
 
 业务错误响应示例
 
 ```json
 {
-  "detail": "User not found",
+  "detail": "用户不存在",
   "code": "USER_NOT_FOUND"
 }
 ```

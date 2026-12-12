@@ -14,7 +14,7 @@ from app.modules.users.dependencies import (
     VisibleUserDep,
     get_current_active_superuser,
 )
-from app.modules.users.exceptions import UserForbidden
+from app.modules.users.exceptions import SuperuserSelfDeletionForbidden
 from app.modules.users.models import User
 from app.modules.users.schemas import (
     UpdatePassword,
@@ -112,7 +112,7 @@ async def read_user_me(current_user: CurrentUser) -> User:
 @router.delete("/me", response_model=UserMessage)
 async def delete_user_me(session: SessionDep, current_user: CurrentUser) -> UserMessage:
     if current_user.is_superuser:
-        raise UserForbidden("Super users are not allowed to delete themselves")
+        raise SuperuserSelfDeletionForbidden()
     await service.delete_user(session, current_user)
     return UserMessage(message="User deleted successfully")
 
@@ -158,6 +158,6 @@ async def delete_user(
     user: UserByIdDep,
 ) -> UserMessage:
     if user.id == current_user.id:
-        raise UserForbidden("Super users are not allowed to delete themselves")
+        raise SuperuserSelfDeletionForbidden()
     await service.delete_user(session, user)
     return UserMessage(message="User deleted successfully")

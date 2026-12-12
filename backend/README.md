@@ -107,14 +107,14 @@ Architecture summary:
 - Preserve compatible auth endpoints where practical.
 - Use explicit `response_model` declarations.
 - Set success status codes explicitly for create, update, and delete operations.
-- Business errors should include a stable `detail` and `code`.
+- Business errors include a stable `code` and a user-facing `detail` in Chinese. Clients should branch on `code`, not the message text.
 - Keep FastAPI and Pydantic's default 422 validation response for request validation errors.
 
 Example business error shape:
 
 ```json
 {
-  "detail": "User not found",
+  "detail": "用户不存在",
   "code": "USER_NOT_FOUND"
 }
 ```

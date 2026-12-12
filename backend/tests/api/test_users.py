@@ -100,6 +100,7 @@ async def test_create_user_duplicate_email(
     )
     assert response.status_code == 409
     assert response.json()["code"] == "USER_EMAIL_EXISTS"
+    assert response.json()["detail"] == "该邮箱已被注册"
 
 
 async def test_create_user_duplicate_username(
@@ -127,6 +128,7 @@ async def test_create_user_duplicate_username(
     )
     assert response.status_code == 409
     assert response.json()["code"] == "USER_USERNAME_EXISTS"
+    assert response.json()["detail"] == "该用户名已被使用"
 
 
 async def test_create_user_forbidden_for_normal_user(
@@ -156,6 +158,7 @@ async def test_read_other_user_forbidden_for_normal_user(
     )
     assert response.status_code == 403
     assert response.json()["code"] == "USER_FORBIDDEN"
+    assert response.json()["detail"] == "您没有权限执行此操作。"
     assert "WWW-Authenticate" not in response.headers
 
 
@@ -190,6 +193,7 @@ async def test_read_missing_user_as_superuser(
     )
     assert response.status_code == 404
     assert response.json()["code"] == "USER_NOT_FOUND"
+    assert response.json()["detail"] == "用户不存在"
 
 
 async def test_update_user_me(
@@ -268,6 +272,7 @@ async def test_delete_user_me_forbidden_for_superuser(
     )
     assert response.status_code == 403
     assert response.json()["code"] == "USER_FORBIDDEN"
+    assert response.json()["detail"] == "超级管理员不能删除自己的账号"
 
 
 async def test_register_user(client: AsyncClient) -> None:
@@ -382,6 +387,7 @@ async def test_delete_self_as_superuser_forbidden(
     )
     assert response.status_code == 403
     assert response.json()["code"] == "USER_FORBIDDEN"
+    assert response.json()["detail"] == "超级管理员不能删除自己的账号"
 
 
 async def test_retrieve_users(
